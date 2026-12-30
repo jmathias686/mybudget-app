@@ -1,26 +1,44 @@
 import { fyLabel } from '../domain/dates'
+import { SERIES_LABEL, seriesName } from '../domain/scheduled'
 import { useBudget } from '../state/budget'
-import { Card, EmptyState } from './ui'
+import { Alert, Card, EmptyState } from './ui'
 
-/** Shown when the selected FY has no plan: offers to start from the previous year's series. */
+/**
+ * Series only generate occurrences inside their own financial year. When last year's series continue past 30 June,
+ * offer to bring them into this year's plan (or start the plan from them).
+ */
 export function PlanRollover() {
   const b = useBudget()
-  const previous = b.plans[b.fy - 1]
-  const hasPrevious = !!previous && previous.incomes.length + previous.recurring.length + previous.allocations.length > 0
+  const { ongoing, plan, household } = b
+  const isEmpty = plan.incomes.length + plan.recurring.length + plan.allocations.length + (plan.transfers?.length ?? 0) === 0
+  if (ongoing.length === 0) {
+    if (!isEmpty) return null
+    return (
+      <Card>
+        <EmptyState title={`No plan for ${fyLabel(b.fy)} yet`}>
+          Add regular income, bills, savings and transfers with “+ Add → Repeats”, or on the Plan page.
+        </EmptyState>
+      </Card>
+    )
+  }
+  const names = ongoing.slice(0, 4).map(({ kind, item }) => seriesName(kind, item, household))
   return (
-    <Card>
-      <EmptyState title={`No plan for ${fyLabel(b.fy)} yet`}>
-        {hasPrevious ? (
-          <div className="stack" style={{ alignItems: 'center', marginTop: 8 }}>
-            <span>Copy your regular income, bills and savings from {fyLabel(b.fy - 1)} and adjust from there.</span>
-            <button className="btn btn-primary" disabled={b.saving} onClick={() => b.copyPreviousPlan()}>
-              Start {fyLabel(b.fy)} from {fyLabel(b.fy - 1)}
-            </button>
-          </div>
-        ) : (
-          <>Add regular income, bills and savings with “+ Add → Repeats”, or on the Plan page.</>
-        )}
-      </EmptyState>
-    </Card>
+    <Alert kind="warn">
+      <div className="stack" style={{ gap: 8 }}>
+        <span>
+          <strong>
+            {ongoing.length} regular item{ongoing.length === 1 ? '' : 's'} from {fyLabel(b.fy - 1)}
+          </strong>{' '}
+          continue{ongoing.length === 1 ? 's' : ''} into {fyLabel(b.fy)} but {ongoing.length === 1 ? 'isn’t' : 'aren’t'} in this year’s plan, so{' '}
+          {ongoing.length === 1 ? 'it isn’t' : 'they aren’t'} being counted: {names.join(', ')}
+          {ongoing.length > 4 ? '…' : ''} ({[...new Set(ongoing.map((o) => SERIES_LABEL[o.kind].toLowerCase()))].join(', ')}).
+        </span>
+        <div>
+          <button className="btn btn-primary btn-sm" disabled={b.saving} onClick={() => b.carryOverPrevious()}>
+            Bring {ongoing.length === 1 ? 'it' : 'them'} into {fyLabel(b.fy)}
+          </button>
+        </div>
+      </div>
+    </Alert>
   )
 }

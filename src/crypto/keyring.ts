@@ -137,6 +137,11 @@ export async function unlockKeyring(
   }
 }
 
+/** Re-opens the keyring secrets with an already-unlocked data key (session resume). Fails if the key no longer matches. */
+export async function openSecretsWithDek(keyring: Keyring, dek: CryptoKey): Promise<KeyringSecrets> {
+  return secretsSchema.parse(await decryptJson(dek, keyring.secrets, secretsAad(keyring.householdId)))
+}
+
 export async function addMember(
   keyring: Keyring,
   current: { username: string; password: string },

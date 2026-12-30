@@ -14,6 +14,7 @@ export function LoginPage() {
   const { login, startDemo, session } = useSession()
   const [username, setUsername] = useState(() => loadPrefs().lastUsername ?? '')
   const [password, setPassword] = useState('')
+  const [remember, setRemember] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [hasHousehold, setHasHousehold] = useState<boolean | null>(null)
@@ -29,7 +30,7 @@ export function LoginPage() {
     setBusy(true)
     setError(null)
     try {
-      await login(username, password)
+      await login(username, password, remember)
     } catch (err) {
       setError(errorMessage(err))
       setPassword('')
@@ -77,6 +78,10 @@ export function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
             />
           </Field>
+          <label className="row small">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+            Remember this device for 30 days (only on your own phone / computer)
+          </label>
           {error && <Alert>{error}</Alert>}
           <button className="btn btn-primary" type="submit" disabled={busy}>
             {busy ? <Spinner label="Unlocking…" /> : 'Unlock'}

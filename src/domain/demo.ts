@@ -7,6 +7,7 @@ import { scheduledEntries } from './scheduled'
 import { freezeOwnership } from './splits'
 import { newId, stamp } from './records'
 import type {
+  TransferSeries,
   Allocation,
   Frequency,
   HouseholdDoc,
@@ -104,7 +105,7 @@ export function buildDemoData(today = todayISO()): DemoData {
 
   const frozenEqual: Ownership = { type: 'joint', split: { method: 'weights', weights: { [ALEX]: 50, [SAM]: 50 } } }
   const recurring: RecurringItem[] = [
-    r('rec-rent', 'Home loan repayment', 'rent', 1_950_00, 'fortnightly', addDays(start, 0), frozenEqual, ALEX),
+    r('rec-rent', 'Home loan repayment', 'mortgage', 1_950_00, 'fortnightly', addDays(start, 0), frozenEqual, ALEX, 'a-offset'),
     r('rec-groceries', 'Groceries', 'groceries', 220_00, 'weekly', addDays(start, 4), joint),
     r('rec-power', 'Electricity', 'electricity', 390_00, 'quarterly', addDays(start, 20), joint),
     r('rec-internet', 'Internet', 'internet', 85_00, 'monthly', addDays(start, 20), joint),
@@ -114,9 +115,9 @@ export function buildDemoData(today = todayISO()): DemoData {
     r('rec-phone-s', 'Phone', 'phone', 45_00, 'monthly', addDays(start, 1), mine(SAM)),
     r('rec-gym', 'Gym', 'fitness', 75_00, 'monthly', addDays(start, 5), mine(ALEX)),
     r('rec-commute', 'Commute card', 'commute', 110_00, 'monthly', addDays(start, 0), mine(ALEX)),
-    r('rec-fuel', 'Fuel', 'fuel', 65_00, 'weekly', addDays(start, 2), mine(SAM)),
-    r('rec-car-ins', 'Car insurance', 'car-insurance', 1_320_00, 'annually', `${fy}-03-10`, mine(SAM)),
-    r('rec-rego', 'Car rego', 'car-rego', 880_00, 'annually', `${fy}-05-20`, mine(SAM)),
+    r('rec-fuel', 'Fuel', 'car', 65_00, 'weekly', addDays(start, 2), mine(SAM)),
+    r('rec-car-ins', 'Car insurance', 'car', 1_320_00, 'annually', `${fy}-03-10`, mine(SAM)),
+    r('rec-rego', 'Car rego', 'car', 880_00, 'annually', `${fy}-05-20`, mine(SAM)),
   ]
 
   const a = (id: string, bucketId: string, amount: number, ownership: Ownership) =>
@@ -128,6 +129,7 @@ export function buildDemoData(today = todayISO()): DemoData {
         schedule: sched('monthly', addDays(start, 19)),
         ownership,
         paidBy: ownership.type === 'personal' ? ownership.personId : JOINT_PAYER,
+        accountId: ownership.type === 'personal' ? `a-everyday-${ownership.personId}` : 'a-joint',
       },
       SYSTEM,
     )
@@ -142,7 +144,41 @@ export function buildDemoData(today = todayISO()): DemoData {
     a('al-spend-s', `b-spend-${SAM}`, 600_00, mine(SAM)),
   ]
 
-  const plan: PlanDoc = { schemaVersion: SCHEMA_VERSION, fy, incomes, recurring, allocations }
+  const transfers: TransferSeries[] = [
+    stamp<TransferSeries>(
+      {
+        id: 'tr-fund',
+        name: 'Monthly investment',
+        amount: 500_00,
+        schedule: sched('monthly', addDays(start, 24)),
+        fromAccountId: 'a-joint',
+        toAccountId: 'a-fund',
+        paidBy: JOINT_PAYER,
+      },
+      SYSTEM,
+    ),
+    stamp<TransferSeries>(
+      { id: 'tr-joint-a', name: 'Alex → joint account', amount: 1_600_00, schedule: sched('fortnightly', addDays(start, 2)), fromAccountId: `a-everyday-${ALEX}`, toAccountId: 'a-joint', paidBy: ALEX },
+      SYSTEM,
+    ),
+    stamp<TransferSeries>(
+      { id: 'tr-joint-s', name: 'Sam → joint account', amount: 3_200_00, schedule: sched('monthly', addDays(start, 14)), fromAccountId: `a-everyday-${SAM}`, toAccountId: 'a-joint', paidBy: SAM },
+      SYSTEM,
+    ),
+    stamp<TransferSeries>(
+      {
+        id: 'tr-offset',
+        name: 'Sweep pay to offset',
+        amount: 1_000_00,
+        schedule: sched('fortnightly', addDays(start, 3)),
+        fromAccountId: `a-everyday-${ALEX}`,
+        toAccountId: 'a-offset',
+        paidBy: ALEX,
+      },
+      SYSTEM,
+    ),
+  ]
+  const plan: PlanDoc = { schemaVersion: SCHEMA_VERSION, fy, incomes, recurring, allocations, transfers }
 
   // A few Outlook-style exceptions: a bigger power bill, a skipped grocery shop, a half savings month.
   const months = fyMonths(fy, fyStart).filter((m) => monthStart(m) <= today)
@@ -221,10 +257,13 @@ export function buildDemoData(today = todayISO()): DemoData {
   }
 
   // Accounts & cards per person, an offset account, and a mortgage using it.
+  household.accounts = household.accounts.map((acc) => ({ ...acc, balance: acc.id === 'a-joint' ? 2_500_00 : 4_000_00, balanceAsOf: start }))
   household.accounts.push(
+    { id: 'a-cc-sam', name: 'Amex – Sam', kind: 'credit', ownership: { type: 'personal', personId: SAM }, balance: 640_00, balanceAsOf: addDays(start, 150), archived: false },
     { id: 'a-cc-alex', name: 'Credit card – Alex', kind: 'credit', ownership: { type: 'personal', personId: ALEX }, archived: false },
     { id: 'a-savings-sam', name: 'High-interest savings – Sam', kind: 'savings', ownership: { type: 'personal', personId: SAM }, balance: 8_400_00, balanceAsOf: start, archived: false },
     { id: 'a-offset', name: 'Home loan offset', kind: 'offset', ownership: { type: 'joint' }, balance: 38_500_00, balanceAsOf: start, archived: false },
+    { id: 'a-fund', name: 'Managed fund', institution: 'Demo Funds', kind: 'managed-fund', ownership: { type: 'joint' }, balance: 12_000_00, balanceAsOf: start, archived: false },
   )
   household.buckets = household.buckets.map((bk) =>
     bk.id === 'b-emergency' || bk.id === 'b-home' ? { ...bk, accountId: 'a-offset' } : bk,
@@ -245,6 +284,11 @@ export function buildDemoData(today = todayISO()): DemoData {
       propertyValue: 900_000_00,
       offsetAccountIds: ['a-offset'],
       repaymentSeriesId: 'rec-rent',
+      repaymentStartDate: start,
+      accountId: 'a-offset',
+      paidBy: ALEX,
+      categoryId: 'cat-mortgage',
+      countRepayments: true,
       archived: false,
     },
   ]

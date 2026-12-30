@@ -10,7 +10,8 @@ import { Alert } from './ui'
 const NAV = [
   { to: '/', label: 'Dashboard', icon: '▣', mobile: true },
   { to: '/transactions', label: 'Transactions', icon: '≡', mobile: true },
-  { to: '/plan', label: 'Plan', icon: '▦', mobile: true },
+  { to: '/accounts', label: 'Accounts', icon: '$', mobile: true },
+  { to: '/plan', label: 'Plan', icon: '▦', mobile: false },
   { to: '/mortgage', label: 'Mortgage', icon: '⌂', mobile: true },
   { to: '/shared', label: 'Shared', icon: '⇄', mobile: false },
   { to: '/goals', label: 'Goals', icon: '◎', mobile: false },

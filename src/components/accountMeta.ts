@@ -6,6 +6,8 @@ export const ACCOUNT_KIND_LABELS: Record<Account['kind'], string> = {
   credit: 'Credit card',
   offset: 'Mortgage offset',
   investment: 'Investment',
+  'managed-fund': 'Managed fund',
+  shares: 'Shares / ETFs',
   cash: 'Cash',
 }
 
@@ -15,6 +17,8 @@ export const KIND_ICON: Record<Account['kind'], string> = {
   credit: '💳',
   offset: '🏠',
   investment: '📈',
+  'managed-fund': '📊',
+  shares: '💹',
   cash: '💵',
 }
 

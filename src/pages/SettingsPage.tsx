@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { AccountsManager } from '../components/AccountForm'
+import { CategoriesManager } from '../components/CategoriesManager'
 import { Alert, Card, Field, PersonChip, Spinner } from '../components/ui'
 import { repoConfig } from '../config'
 import { checkPassword } from '../crypto/passwordPolicy'
@@ -247,6 +248,7 @@ export function SettingsPage() {
       </div>
       <HouseholdSettings />
       <AccountsManager />
+      <CategoriesManager />
 
       <Card title="Members & security">
         {demo ? (

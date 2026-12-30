@@ -6,10 +6,12 @@ import { docPath } from '../domain/schema'
 import type { Backend } from '../storage/backend'
 import type { GitHubClient } from '../storage/github'
 import { MemoryBackend } from '../storage/memoryBackend'
-import { login as vaultLogin, mutateKeyring } from '../storage/vault'
+import { clearSession, extendSession, loadSession, saveSession } from '../storage/sessionStore'
+import { login as vaultLogin, mutateKeyring, resume, type UnlockedVault } from '../storage/vault'
 import { savePrefs } from './prefs'
 
 export type SessionState =
+  | { status: 'resuming' }
   | { status: 'locked'; reason?: 'idle' | 'manual' }
   | {
       status: 'unlocked'
@@ -20,11 +22,13 @@ export type SessionState =
       mustChangePassword: boolean
       memberCount: number
       tokenExpiresOn?: string
+      /** "Remember this device": no idle auto-lock, survives reloads for 30 days. */
+      remember?: boolean
     }
 
 interface SessionApi {
   session: SessionState
-  login(username: string, password: string): Promise<void>
+  login(username: string, password: string, remember?: boolean): Promise<void>
   startDemo(): void
   lock(reason?: 'idle' | 'manual'): void
   changePassword(currentPassword: string, newPassword: string): Promise<void>
@@ -37,33 +41,70 @@ interface SessionApi {
 const SessionContext = createContext<SessionApi | null>(null)
 
 const DEMO_ONLY = 'Not available in demo mode'
+const REMEMBER_MS = 30 * 24 * 60 * 60_000
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<SessionState>({ status: 'locked' })
+  const [session, setSession] = useState<SessionState>({ status: 'resuming' })
   // Vault internals stay out of React state so they're never rendered or serialised.
   const vault = useRef<{ gh: GitHubClient; keyring: kr.Keyring; sha: string } | null>(null)
   const [autoLockMinutes, setAutoLockMinutes] = useState(15)
 
   const lock = useCallback((reason: 'idle' | 'manual' = 'manual') => {
     vault.current = null
+    void clearSession()
     setSession({ status: 'locked', reason })
   }, [])
 
-  const login = useCallback(async (username: string, password: string) => {
-    const v = await vaultLogin(repoConfig, username, password)
+  const enter = useCallback((v: UnlockedVault, username: string, remember: boolean) => {
     vault.current = { gh: v.gh, keyring: v.keyring, sha: v.keyringSha }
-    savePrefs({ lastUsername: username.trim() })
     setSession({
       status: 'unlocked',
       mode: 'github',
       backend: v.backend,
-      username: kr.normaliseUsername(username),
+      username,
       slotId: v.slotId,
       mustChangePassword: v.mustChangePassword,
       memberCount: v.keyring.slots.length,
       tokenExpiresOn: v.secrets.tokenExpiresOn,
+      remember,
     })
   }, [])
+
+  const login = useCallback(
+    async (username: string, password: string, remember = false) => {
+      const v = await vaultLogin(repoConfig, username, password)
+      const name = kr.normaliseUsername(username)
+      savePrefs({ lastUsername: username.trim() })
+      await saveSession({
+        dek: v.dek,
+        householdId: v.keyring.householdId,
+        slotId: v.slotId,
+        username: name,
+        remember,
+        expiresAt: Date.now() + (remember ? REMEMBER_MS : autoLockMinutes * 60_000),
+      })
+      enter(v, name, remember)
+    },
+    [enter, autoLockMinutes],
+  )
+
+  // Resume after a page reload.
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      const saved = await loadSession()
+      const v = saved ? await resume(repoConfig, saved).catch(() => null) : null
+      if (cancelled) return
+      if (saved && v) enter(v, saved.username, saved.remember)
+      else {
+        if (saved) await clearSession()
+        setSession({ status: 'locked' })
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [enter])
 
   const startDemo = useCallback(() => {
     const demo = buildDemoData()
@@ -137,10 +178,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [session, updateKeyring],
   )
 
-  // Idle auto-lock.
+  // Idle auto-lock (sliding: activity keeps the reload-resume window open).
   const lastActivity = useRef(0)
+  const idleLocks = session.status === 'unlocked' && !session.remember
+  const persists = session.status === 'unlocked' && session.mode === 'github'
   useEffect(() => {
-    if (session.status !== 'unlocked') return
+    if (!idleLocks) return
     lastActivity.current = Date.now()
     const bump = () => {
       lastActivity.current = Date.now()
@@ -149,12 +192,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     events.forEach((e) => window.addEventListener(e, bump, { passive: true }))
     const timer = window.setInterval(() => {
       if (Date.now() - lastActivity.current > autoLockMinutes * 60_000) lock('idle')
+      else if (persists) void extendSession(lastActivity.current + autoLockMinutes * 60_000)
     }, 15_000)
     return () => {
       events.forEach((e) => window.removeEventListener(e, bump))
       window.clearInterval(timer)
     }
-  }, [session.status, autoLockMinutes, lock])
+  }, [idleLocks, persists, autoLockMinutes, lock])
 
   const api = useMemo<SessionApi>(
     () => ({ session, login, startDemo, lock, changePassword, addMember, rotateToken, setAutoLockMinutes }),

@@ -27,6 +27,8 @@ export function TransactionsPage() {
   const category = (id?: string) => household.categories.find((c) => c.id === id)
   const bucket = (id?: string) => household.buckets.find((x) => x.id === id)
   const person = (id: string) => household.people.find((p) => p.id === id)
+  const account = (id?: string) => household.accounts.find((a) => a.id === id)
+  const destination = (t: Transaction) => t.toAccountId ?? (t.bucketId ? bucket(t.bucketId)?.accountId : undefined)
   const q = query.trim().toLowerCase()
 
   const candidates: Array<Omit<Row, 'visible'>> = [
@@ -40,7 +42,7 @@ export function TransactionsPage() {
     .filter(({ t }) => type === 'all' || t.type === type)
     .filter(({ t }) => categoryId === 'all' || t.categoryId === categoryId)
     .filter(({ t }) => !q || `${t.description} ${t.notes ?? ''} ${category(t.categoryId)?.name ?? ''}`.toLowerCase().includes(q))
-    .map((r) => ({ ...r, visible: scopedAmount(r.t.amount, r.t.ownership, scope, ctx) }))
+    .map((r) => ({ ...r, visible: r.t.type === 'transfer' ? r.t.amount : scopedAmount(r.t.amount, r.t.ownership, scope, ctx) }))
     .filter((r) => r.visible !== 0)
     .sort((x, y) => y.t.date.localeCompare(x.t.date))
 
@@ -50,7 +52,7 @@ export function TransactionsPage() {
       acc[t.type] += visible
       return acc
     },
-    { expense: 0, income: 0, savings: 0 },
+    { expense: 0, income: 0, savings: 0, transfer: 0 },
   )
   const byDay = new Map<string, Row[]>()
   for (const r of rows) byDay.set(r.t.date, [...(byDay.get(r.t.date) ?? []), r])
@@ -87,6 +89,7 @@ export function TransactionsPage() {
             <option value="expense">Expenses</option>
             <option value="income">Income</option>
             <option value="savings">Savings</option>
+            <option value="transfer">Transfers</option>
           </select>
           <select className="input" aria-label="Category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
             <option value="all">All categories</option>
@@ -118,7 +121,7 @@ export function TransactionsPage() {
               <div className="tx-day">{formatDate(date)}</div>
               {items.map(({ t, entry, visible }) => {
                 const isUpcoming = !!entry && entry.date > today
-                const icon = t.type === 'savings' ? bucketIcon(bucket(t.bucketId)) : categoryIcon(category(t.categoryId))
+                const icon = t.type === 'transfer' ? '↔️' : t.type === 'savings' ? bucketIcon(bucket(t.bucketId)) : categoryIcon(category(t.categoryId))
                 const accent = t.ownership.type === 'joint' ? 'var(--joint)' : person(t.ownership.personId)?.colour
                 return (
                   <button
@@ -136,12 +139,23 @@ export function TransactionsPage() {
                         {t.description || category(t.categoryId)?.name || bucket(t.bucketId)?.name}
                       </span>
                       <span className="tx-meta small muted">
-                        <span>{t.type === 'savings' ? `Savings › ${bucket(t.bucketId)?.name ?? ''}` : category(t.categoryId)?.name}</span>
-                        <OwnershipBadge ownership={t.ownership} people={household.people} ctx={ctx} />
-                        <span className="row" style={{ gap: 4 }}>
-                          {t.type === 'income' ? 'to' : t.type === 'savings' ? 'from' : 'paid by'}{' '}
-                          <PayerChip payerId={t.paidBy} people={household.people} />
-                        </span>
+                        {t.type === 'transfer' ? (
+                          <span>
+                            {account(t.accountId)?.name ?? '?'} → {account(t.toAccountId)?.name ?? '?'}
+                          </span>
+                        ) : (
+                          <>
+                            <span>{t.type === 'savings' ? `Savings › ${bucket(t.bucketId)?.name ?? ''}` : category(t.categoryId)?.name}</span>
+                            <OwnershipBadge ownership={t.ownership} people={household.people} ctx={ctx} />
+                            <span className="row" style={{ gap: 4 }}>
+                              {t.type === 'income' ? 'to' : t.type === 'savings' ? 'from' : 'paid by'}{' '}
+                              <PayerChip payerId={t.paidBy} people={household.people} />
+                            </span>
+                            {account(t.type === 'savings' ? destination(t) : t.accountId) && (
+                              <span>· {account(t.type === 'savings' ? destination(t) : t.accountId)!.name}</span>
+                            )}
+                          </>
+                        )}
                         {isUpcoming && <span className="chip">Upcoming</span>}
                         {entry?.skipped && <span className="chip">Skipped</span>}
                         {entry?.edited && <span className="chip">Edited</span>}
@@ -149,7 +163,7 @@ export function TransactionsPage() {
                     </span>
                     <span className="tx-amount">
                       <span className={`num ${t.type === 'income' ? 'pos' : ''}`} style={{ fontWeight: 700 }}>
-                        {t.type === 'income' ? '+' : '−'}
+                        {t.type === 'income' ? '+' : t.type === 'transfer' ? '' : '−'}
                         {formatMoney(visible)}
                       </span>
                       {visible !== t.amount && <span className="small muted num">of {formatMoney(t.amount)}</span>}

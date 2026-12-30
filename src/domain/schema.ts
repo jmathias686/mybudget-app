@@ -74,7 +74,7 @@ export const personSchema = z.object({
   slotId: z.string().optional(),
 })
 
-export const ACCOUNT_KINDS = ['everyday', 'savings', 'credit', 'offset', 'investment', 'cash'] as const
+export const ACCOUNT_KINDS = ['everyday', 'savings', 'credit', 'offset', 'investment', 'managed-fund', 'shares', 'cash'] as const
 export const accountSchema = z.object({
   id,
   name: z.string().min(1),
@@ -93,6 +93,8 @@ export const categorySchema = z.object({
   group: z.string().min(1),
   kind: z.enum(['expense', 'income']),
   colour: z.string(),
+  /** Optional emoji shown on chips. */
+  icon: z.string().optional(),
   archived: z.boolean().default(false),
 })
 
@@ -131,6 +133,16 @@ export const loanSchema = z.object({
   offsetAccountIds: z.array(z.string()).default([]),
   /** Regular-expense series in the plan that represents the repayments. */
   repaymentSeriesId: z.string().optional(),
+  /** Any past or upcoming repayment date – anchors the repayment schedule (defaults to balanceAsOf). */
+  repaymentStartDate: isoDate.optional(),
+  /** Account repayments come out of, and who pays (person id or JOINT_PAYER). */
+  accountId: z.string().optional(),
+  paidBy: z.string().optional(),
+  categoryId: z.string().optional(),
+  /** Count repayments as expenses automatically when no plan series is linked (default true). */
+  countRepayments: z.boolean().default(true),
+  /** Day of month the bank debits interest (if different to repayment days). */
+  interestChargeDay: z.number().int().min(1).max(31).optional(),
   archived: z.boolean().default(false),
 })
 
@@ -174,6 +186,7 @@ export const incomeSourceSchema = z.object({
   overrides: overridesSchema.optional(),
   exceptions: exceptionsSchema.optional(),
   notes: z.string().optional(),
+  copiedFrom: z.string().optional(),
   ...audit,
 })
 
@@ -190,12 +203,15 @@ export const recurringItemSchema = z.object({
   overrides: overridesSchema.optional(),
   exceptions: exceptionsSchema.optional(),
   notes: z.string().optional(),
+  copiedFrom: z.string().optional(),
   ...audit,
 })
 
 export const allocationSchema = z.object({
   id,
   bucketId: id,
+  /** Account the money is transferred from (destination = the goal's account). */
+  accountId: z.string().optional(),
   amount: cents.nonnegative(),
   schedule: scheduleSchema,
   ownership: ownershipSchema,
@@ -203,6 +219,23 @@ export const allocationSchema = z.object({
   overrides: overridesSchema.optional(),
   exceptions: exceptionsSchema.optional(),
   notes: z.string().optional(),
+  copiedFrom: z.string().optional(),
+  ...audit,
+})
+
+/** Scheduled transfer between two accounts (not income or spending – just moving money). */
+export const transferSeriesSchema = z.object({
+  id,
+  name: z.string().min(1),
+  amount: cents.nonnegative(),
+  schedule: scheduleSchema,
+  fromAccountId: id,
+  toAccountId: id,
+  paidBy: z.string().optional(),
+  overrides: overridesSchema.optional(),
+  exceptions: exceptionsSchema.optional(),
+  notes: z.string().optional(),
+  copiedFrom: z.string().optional(),
   ...audit,
 })
 
@@ -212,11 +245,12 @@ export const planDocSchema = z.object({
   incomes: z.array(incomeSourceSchema),
   recurring: z.array(recurringItemSchema),
   allocations: z.array(allocationSchema),
+  transfers: z.array(transferSeriesSchema).default([]),
 })
 
 // ---------- Ledger (per calendar month) ----------
 
-export const TRANSACTION_TYPES = ['expense', 'income', 'savings'] as const
+export const TRANSACTION_TYPES = ['expense', 'income', 'savings', 'transfer'] as const
 export const transactionSchema = z.object({
   id,
   date: isoDate,
@@ -229,6 +263,8 @@ export const transactionSchema = z.object({
   paidBy: id,
   ownership: ownershipSchema,
   recurringId: z.string().optional(),
+  /** Destination account for savings and transfers (accountId = source). */
+  toAccountId: z.string().optional(),
   tags: z.array(z.string()).optional(),
   notes: z.string().optional(),
   ...audit,
@@ -269,6 +305,7 @@ export type HouseholdDoc = z.infer<typeof householdDocSchema>
 export type IncomeSource = z.infer<typeof incomeSourceSchema>
 export type RecurringItem = z.infer<typeof recurringItemSchema>
 export type Allocation = z.infer<typeof allocationSchema>
+export type TransferSeries = z.infer<typeof transferSeriesSchema>
 export type OccurrenceException = z.infer<typeof occurrenceExceptionSchema>
 export type PlanDoc = z.infer<typeof planDocSchema>
 export type TransactionType = (typeof TRANSACTION_TYPES)[number]

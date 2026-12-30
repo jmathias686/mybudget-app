@@ -1,7 +1,10 @@
 import type { Bucket, Category } from '../domain/schema'
 
 const CATEGORY_EMOJI: Record<string, string> = {
+  'cat-mortgage': '🏦',
   'cat-rent': '🏠',
+  'cat-car': '🚗',
+  'cat-medical': '💊',
   'cat-home': '🛠️',
   'cat-commute': '🚆',
   'cat-rideshare': '🚕',
@@ -36,6 +39,7 @@ const GROUP_EMOJI: Record<string, string> = {
   Housing: '🏠',
   Travel: '🚗',
   Lifestyle: '🛍️',
+  Health: '🩺',
   'Utilities & Debt': '💡',
   Other: '🧾',
   Income: '💵',
@@ -43,6 +47,7 @@ const GROUP_EMOJI: Record<string, string> = {
 
 export function categoryIcon(cat?: Category): string {
   if (!cat) return '🧾'
+  if (cat.icon) return cat.icon
   return CATEGORY_EMOJI[cat.id] ?? GROUP_EMOJI[cat.group] ?? '🧾'
 }
 

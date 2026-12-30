@@ -125,12 +125,26 @@ interface Loan {
 }
 ```
 
+### Accounts, transfers & investments
+
+* Transaction types: `expense`, `income`, `savings` (into a goal) and **`transfer`** (between two accounts: `accountId` → `toAccountId`).
+* Plans have a fourth series list, **`transfers: TransferSeries[]`** (`fromAccountId`, `toAccountId`, amount, schedule, exceptions) – e.g. pay-day sweeps into the offset or monthly managed-fund contributions. They support the same Outlook-style occurrence editing.
+* Savings allocations may name the account the money comes **from** (`accountId`); it goes **to** the goal's account.
+* Account kinds: everyday, savings, credit, offset, investment, **managed-fund**, **shares**, cash.
+* **Account balance** = last balance snapshot + every flow dated after it (income paid in, expenses paid from it, transfers in/out, savings into goals held there). Credit cards are amounts owed.
+* Transfers are neither income nor spending. Moving money from cash into an investment account (managed fund/shares/investment) counts as **saved**; the reverse un-saves. Transfers never create who-owes-whom balances.
+* Categories can be added, renamed, regrouped, given an emoji icon, archived or **merged** (every transaction and series is re-pointed, then the old one archived).
+* Series only generate occurrences inside their plan's financial year. Series that continue past 30 June are **carried into** the next FY's plan on request (`copiedFrom` links the copies), and the app prompts when any are missing.
+
 ### Mortgages & offset
 
 * **Offset balance** = the offset account's last balance snapshot + savings into goals *held in* that account since the snapshot
   (goals choose their account). Update the snapshot from your banking app any time.
-* **Interest** accrues on `max(0, balance − offset)` each repayment period (see [`mortgage.ts`](../src/domain/mortgage.ts)).
+* **Interest** accrues **daily** on `max(0, balance − offset) × rate ÷ 365` and is debited on each repayment date, or monthly on
+  the loan's `interestChargeDay`; repayments come out on dates anchored on `repaymentStartDate` (see [`mortgage.ts`](../src/domain/mortgage.ts)).
   The loan balance is rolled forward from its last update assuming scheduled repayments.
+* Projections assume the offset **stays at today's balance** (like a bank calculator) unless “include planned savings” is ticked.
+* Loans keep a linked **repayment series** (category *Mortgage repayments*) in the current FY plan in sync, so repayments always count as expenses.
 * The Mortgage page compares the loan **with vs without the offset** (interest saved, years saved), shows the **repayment that
   would still finish by the term end** thanks to the offset, and runs what-ifs (extra repayments, extra offset savings, rate).
 

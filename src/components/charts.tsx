@@ -165,16 +165,11 @@ export function WhoPaysChart({ rows, people, currentMonth }: { rows: FyMonthRow[
 }
 
 /** Loan balance by year with and without the offset, plus the offset balance. */
-export function MortgageProjectionChart({ withOffset, withoutOffset, periodsPerYear, startYear }: {
-  withOffset: SimResult
-  withoutOffset: SimResult
-  periodsPerYear: number
-  startYear: number
-}) {
-  const a = yearlyBreakdown(withOffset, periodsPerYear)
-  const b = yearlyBreakdown(withoutOffset, periodsPerYear)
+export function MortgageProjectionChart({ withOffset, withoutOffset }: { withOffset: SimResult; withoutOffset: SimResult }) {
+  const a = yearlyBreakdown(withOffset)
+  const b = yearlyBreakdown(withoutOffset)
   const data = Array.from({ length: Math.max(a.length, b.length) }, (_, i) => ({
-    label: String(startYear + i + 1),
+    label: String((b[i] ?? a[i]).year),
     'Balance with offset': a[i]?.balance ?? 0,
     'Balance without offset': b[i]?.balance ?? 0,
     Offset: a[i]?.offset ?? null,
@@ -198,10 +193,10 @@ export function MortgageProjectionChart({ withOffset, withoutOffset, periodsPerY
 }
 
 /** Interest vs principal paid each year. */
-export function InterestPrincipalChart({ sim, periodsPerYear, startYear }: { sim: SimResult; periodsPerYear: number; startYear: number }) {
-  const data = yearlyBreakdown(sim, periodsPerYear)
+export function InterestPrincipalChart({ sim }: { sim: SimResult }) {
+  const data = yearlyBreakdown(sim)
     .slice(0, 30)
-    .map((y) => ({ label: String(startYear + y.year), Interest: y.interest, Principal: y.principal }))
+    .map((y) => ({ label: String(y.year), Interest: y.interest, Principal: y.principal }))
   return (
     <div className="chart-box" role="img" aria-label="Interest and principal paid per year">
       <ResponsiveContainer>

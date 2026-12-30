@@ -7,7 +7,7 @@ import { JOINT_PAYER, LOAN_FREQUENCIES, type Loan, type LoanFrequency } from '..
 import { useBudget } from '../state/budget'
 import { AccountForm } from './AccountForm'
 import { accountLabel } from './accountMeta'
-import { ChoiceGroup, MoneyInput } from './inputs'
+import { ChoiceGroup, MoneyInput, PayerPicker } from './inputs'
 import { Alert, Field, Modal } from './ui'
 
 const FREQ_LABEL: Record<LoanFrequency, string> = { weekly: 'Weekly', fortnightly: 'Fortnightly', monthly: 'Monthly' }
@@ -28,8 +28,11 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
   const [termEnd, setTermEnd] = useState(existing?.termEndDate ?? '')
   const [propertyValue, setPropertyValue] = useState(toInput(existing?.propertyValue))
   const [offsetIds, setOffsetIds] = useState<string[]>(existing?.offsetAccountIds ?? [])
-  const [addSeries, setAddSeries] = useState(!existing)
-  const [firstRepayment, setFirstRepayment] = useState(todayISO())
+  const [countRepayments, setCountRepayments] = useState(existing?.countRepayments ?? true)
+  const [repaymentDate, setRepaymentDate] = useState(existing?.repaymentStartDate ?? todayISO())
+  const [chargeDay, setChargeDay] = useState(existing?.interestChargeDay ? String(existing.interestChargeDay) : '')
+  const [accountId, setAccountId] = useState(existing?.accountId ?? '')
+  const [paidBy, setPaidBy] = useState(existing?.paidBy ?? JOINT_PAYER)
   const [newAccount, setNewAccount] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -56,8 +59,10 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
     const pv = propertyValue.trim() ? parseMoney(propertyValue) : undefined
     if (pv === null) return setError('Enter a valid property value')
 
-    const seriesId = existing?.repaymentSeriesId ?? (addSeries ? newId() : undefined)
+    const day = chargeDay.trim() ? Number(chargeDay) : undefined
+    if (day !== undefined && !(Number.isInteger(day) && day >= 1 && day <= 31)) return setError('Interest charge day must be 1–31')
     const loan: Loan = {
+      ...existing,
       id: existing?.id ?? newId(),
       name: name.trim(),
       lender: lender.trim() || undefined,
@@ -68,26 +73,17 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
       repaymentType: type,
       repayment: rep,
       repaymentFrequency: frequency,
+      repaymentStartDate: repaymentDate,
+      interestChargeDay: day,
       termEndDate: termEnd || undefined,
       propertyValue: pv,
       offsetAccountIds: offsetIds,
-      repaymentSeriesId: seriesId,
+      accountId: accountId || undefined,
+      paidBy,
+      countRepayments,
       archived: existing?.archived ?? false,
     }
-    if (!(await b.updateHousehold((h) => ({ ...h, loans: upsertById(h.loans, loan) })))) return
-    if (!existing && addSeries && seriesId) {
-      const ok = await b.savePlanItem('recurring', {
-        id: seriesId,
-        name: `${loan.name} repayment`,
-        categoryId: household.categories.find((c) => c.id === 'cat-rent')?.id ?? household.categories[0].id,
-        amount: rep,
-        schedule: { frequency, startDate: firstRepayment },
-        ownership: owner === 'joint' ? { type: 'joint', split: { method: 'household-default' } } : { type: 'personal', personId: owner },
-        paidBy: owner === 'joint' ? JOINT_PAYER : owner,
-      })
-      if (!ok) return
-    }
-    onClose()
+    if (await b.saveLoan(loan)) onClose()
   }
 
   if (newAccount)
@@ -201,22 +197,33 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
         </div>
       </Field>
 
-      {!existing && (
-        <>
-          <label className="row small">
-            <input type="checkbox" checked={addSeries} onChange={(e) => setAddSeries(e.target.checked)} /> Add the repayments to our plan as a
-            regular expense
-          </label>
-          {addSeries && (
-            <Field label="Next repayment date">
-              <input className="input" type="date" value={firstRepayment} onChange={(e) => setFirstRepayment(e.target.value)} />
-            </Field>
-          )}
-        </>
-      )}
-      {existing?.repaymentSeriesId && (
-        <Alert kind="info">If the repayment amount changes, also update the “{existing.name} repayment” series (Transactions → 🔁 → This & following).</Alert>
-      )}
+      <div className="form-grid">
+        <Field label="A repayment date" hint="Your next (or any recent) repayment – anchors the schedule">
+          <input className="input" type="date" value={repaymentDate} onChange={(e) => setRepaymentDate(e.target.value)} />
+        </Field>
+        <Field label="Interest charged on day (optional)" hint="Day of month the bank debits interest; blank = with each repayment">
+          <input className="input num" inputMode="numeric" value={chargeDay} onChange={(e) => setChargeDay(e.target.value)} style={{ textAlign: 'left' }} />
+        </Field>
+        <Field label="Repayments come out of">
+          <select className="input" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+            <option value="">—</option>
+            {household.accounts
+              .filter((a) => !a.archived)
+              .map((a) => (
+                <option key={a.id} value={a.id}>
+                  {accountLabel(a)}
+                </option>
+              ))}
+          </select>
+        </Field>
+      </div>
+      <Field label="Paid by" group hint="Joint account = no one owes anyone">
+        <PayerPicker value={paidBy} onChange={setPaidBy} people={household.people} />
+      </Field>
+      <label className="row small">
+        <input type="checkbox" checked={countRepayments} onChange={(e) => setCountRepayments(e.target.checked)} /> Count repayments as an
+        expense (keeps a “{name || 'Loan'} repayment” regular expense in the plan in sync)
+      </label>
       {(error || b.error) && <Alert>{error ?? b.error}</Alert>}
     </Modal>
   )

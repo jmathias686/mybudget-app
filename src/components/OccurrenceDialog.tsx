@@ -3,9 +3,9 @@ import { formatDate } from '../domain/dates'
 import { formatMoney, parseMoney } from '../domain/money'
 import { FREQUENCY_LABELS } from '../domain/recurrence'
 import { defaultPayer, SERIES_LABEL, seriesAmount, seriesName, type ScheduledEntry, type SeriesItem } from '../domain/scheduled'
-import type { Allocation, IncomeSource, OccurrenceException, RecurringItem } from '../domain/schema'
+import type { Allocation, IncomeSource, OccurrenceException, RecurringItem, TransferSeries } from '../domain/schema'
 import { useBudget } from '../state/budget'
-import { AllocationForm, IncomeForm, RecurringForm } from './forms'
+import { AllocationForm, IncomeForm, RecurringForm, TransferForm } from './forms'
 import { MoneyInput, PayerPicker } from './inputs'
 import { Alert, Field, Modal } from './ui'
 
@@ -32,6 +32,7 @@ export function OccurrenceDialog({ entry, onClose }: { entry: ScheduledEntry; on
     }
     if (entry.kind === 'incomes') return <IncomeForm existing={item as IncomeSource} onClose={close} />
     if (entry.kind === 'recurring') return <RecurringForm existing={item as RecurringItem} onClose={close} />
+    if (entry.kind === 'transfers') return <TransferForm existing={item as TransferSeries} onClose={close} />
     return <AllocationForm existing={item as Allocation} onClose={close} />
   }
 
@@ -74,7 +75,7 @@ export function OccurrenceDialog({ entry, onClose }: { entry: ScheduledEntry; on
     done(ok && (!entry.edited || (await b.editOccurrence(entry, null))))
   }
 
-  const payerLabel = entry.kind === 'incomes' ? 'Received by' : entry.kind === 'allocations' ? 'From' : 'Paid by'
+  const payerLabel = entry.kind === 'incomes' ? 'Received by' : entry.kind === 'recurring' ? 'Paid by' : 'Whose money'
 
   return (
     <Modal title={`🔁 ${name}`} onClose={onClose}>

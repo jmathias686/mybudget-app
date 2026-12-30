@@ -3,14 +3,17 @@ import { jointBalances } from './balances'
 import { createHousehold, createPlan } from './defaults'
 import { amountInMonth, effectiveOccurrences } from './recurrence'
 import { stamp } from './records'
+import { actualMonth, projectMonth } from './projections'
 import {
+  carryOver,
   copyPlan,
+  ongoingSeries,
   endSeriesBefore,
   scheduledEntries,
   setOccurrenceException,
   splitSeriesAt,
 } from './scheduled'
-import { JOINT_PAYER, type Allocation, type IncomeSource, type PlanDoc, type RecurringItem } from './schema'
+import { JOINT_PAYER, type Allocation, type IncomeSource, type PlanDoc, type RecurringItem, type TransferSeries } from './schema'
 import type { SplitContext } from './splits'
 
 const t = { actor: 'a', now: '2026-08-01T00:00:00Z' }
@@ -127,5 +130,46 @@ describe('series operations', () => {
     expect(next.recurring).toEqual([])
     expect(next.incomes).toHaveLength(1)
     expect(next.incomes[0]).toMatchObject({ id: 'new-1', exceptions: undefined })
+  })
+})
+
+describe('carrying series into the next financial year', () => {
+  it('finds series that continue past 30 June and adds them once, linked to the original', () => {
+    const fy28: PlanDoc = { ...createPlan(2028) }
+    expect(ongoingSeries(plan, fy28, '2027-07-01').map((x) => x.item.id)).toEqual(['pay', 'rent', 'spend'])
+    let n = 0
+    const carried = carryOver(plan, fy28, '2027-07-01', () => `c${++n}`, t)
+    expect(carried.recurring[0]).toMatchObject({ id: 'c2', copiedFrom: 'rent' })
+    expect(ongoingSeries(plan, carried, '2027-07-01')).toEqual([])
+    // A series that ended before the new FY is not carried
+    const ended = endSeriesBefore(plan, 'recurring', 'rent', '2026-08-12', t)
+    expect(ongoingSeries(ended, fy28, '2027-07-01').map((x) => x.item.id)).toEqual(['pay', 'spend'])
+    expect(scheduledEntries(carried, household, '2027-07-01', '2027-07-31').some((e) => e.itemId === 'c2')).toBe(true)
+  })
+})
+
+describe('transfers between accounts', () => {
+  const h = createHousehold('T', [
+    { id: 'a', name: 'A' },
+    { id: 'b', name: 'B' },
+  ])
+  h.accounts.push({ id: 'fund', name: 'Fund', kind: 'managed-fund', ownership: { type: 'joint' }, archived: false })
+  const tr = (id: string, from: string, to: string) =>
+    stamp<TransferSeries>({ id, name: id, amount: 500_00, schedule: { frequency: 'monthly', startDate: '2026-07-25' }, fromAccountId: from, toAccountId: to }, 'a')
+  const p: PlanDoc = { ...createPlan(2027), transfers: [tr('invest', 'a-joint', 'fund'), tr('shuffle', 'a-everyday-a', 'a-joint')] }
+
+  it('creates transfer occurrences that are neither income nor spending', () => {
+    const entries = scheduledEntries(p, h, '2026-07-01', '2026-07-31')
+    expect(entries.map((e) => [e.tx.type, e.tx.accountId, e.tx.toAccountId])).toEqual([
+      ['transfer', 'a-joint', 'fund'],
+      ['transfer', 'a-everyday-a', 'a-joint'],
+    ])
+    const f = actualMonth(entries.map((e) => e.tx), h, '2026-07', { kind: 'household' }, ctx)
+    expect(f).toMatchObject({ income: 0, expenses: 0, savings: 500_00 }) // only the transfer into the managed fund counts as saved
+    expect(jointBalances(entries.map((e) => e.tx), [], ctx)).toEqual({ a: 0, b: 0 })
+  })
+
+  it('projects money moved into investments as planned savings', () => {
+    expect(projectMonth(p, h, '2026-08', { kind: 'household' }, ctx).savings).toBe(500_00)
   })
 })

@@ -10,16 +10,19 @@ import type {
   PlanDoc,
   RecurringItem,
   Transaction,
+  TransferSeries,
 } from './schema'
 import { JOINT_PAYER } from './schema'
 
-export type SeriesKind = 'incomes' | 'recurring' | 'allocations'
-export type SeriesItem = IncomeSource | RecurringItem | Allocation
+export type SeriesKind = 'incomes' | 'recurring' | 'allocations' | 'transfers'
+export type SeriesItem = IncomeSource | RecurringItem | Allocation | TransferSeries
+export const SERIES_KINDS: SeriesKind[] = ['incomes', 'recurring', 'allocations', 'transfers']
 
 export const SERIES_LABEL: Record<SeriesKind, string> = {
   incomes: 'Income',
   recurring: 'Regular expense',
   allocations: 'Savings transfer',
+  transfers: 'Transfer between accounts',
 }
 
 /** One occurrence of a scheduled series, plus its virtual transaction (what is assumed to have happened). */
@@ -38,7 +41,7 @@ export interface ScheduledEntry {
 }
 
 export function lineOf(kind: SeriesKind, item: SeriesItem): PlannedLine {
-  const amount = kind === 'incomes' ? (item as IncomeSource).netAmount : (item as RecurringItem | Allocation).amount
+  const amount = kind === 'incomes' ? (item as IncomeSource).netAmount : (item as RecurringItem | Allocation | TransferSeries).amount
   return { amount, schedule: item.schedule, overrides: item.overrides, exceptions: item.exceptions }
 }
 
@@ -49,6 +52,7 @@ export function seriesAmount(kind: SeriesKind, item: SeriesItem): Cents {
 /** Who normally pays for an occurrence: the earner for income, else the series payer, else the owner / joint money. */
 export function defaultPayer(kind: SeriesKind, item: SeriesItem): string {
   if (kind === 'incomes') return (item as IncomeSource).personId
+  if (kind === 'transfers') return (item as TransferSeries).paidBy ?? JOINT_PAYER
   const { paidBy, ownership } = item as RecurringItem | Allocation
   return paidBy ?? (ownership.type === 'personal' ? ownership.personId : JOINT_PAYER)
 }
@@ -58,7 +62,7 @@ export function seriesName(kind: SeriesKind, item: SeriesItem, household: Househ
     const a = item as Allocation
     return a.notes || `To ${household.buckets.find((b) => b.id === a.bucketId)?.name ?? 'savings'}`
   }
-  return (item as IncomeSource | RecurringItem).name
+  return (item as IncomeSource | RecurringItem | TransferSeries).name
 }
 
 const entryKey = (kind: SeriesKind, itemId: string, originalDate: ISODate) => `${kind}:${itemId}:${originalDate}`
@@ -82,6 +86,7 @@ export function scheduledEntries(
   const hi = to < range.end ? to : range.end
   if (lo > hi) return []
   const bucketKind = new Map(household.buckets.map((b) => [b.id, b.kind]))
+  const bucketAccount = new Map(household.buckets.map((b) => [b.id, b.accountId]))
   const out: ScheduledEntry[] = []
 
   const add = (kind: SeriesKind, item: SeriesItem) => {
@@ -114,14 +119,26 @@ export function scheduledEntries(
       } else if (kind === 'recurring') {
         const r = item as RecurringItem
         tx = { ...base, type: 'expense', description: r.name, categoryId: r.categoryId, ownership: r.ownership }
-      } else {
+      } else if (kind === 'allocations') {
         const a = item as Allocation
         tx = {
           ...base,
           type: 'savings',
           description: seriesName(kind, item, household),
           bucketId: a.bucketId,
+          accountId: a.accountId,
+          toAccountId: bucketAccount.get(a.bucketId),
           ownership: a.ownership,
+        }
+      } else {
+        const tr = item as TransferSeries
+        tx = {
+          ...base,
+          type: 'transfer',
+          description: tr.name,
+          accountId: tr.fromAccountId,
+          toAccountId: tr.toAccountId,
+          ownership: { type: 'joint', split: { method: 'household-default' } },
         }
       }
       out.push({
@@ -143,6 +160,7 @@ export function scheduledEntries(
   plan.incomes.forEach((i) => add('incomes', i))
   plan.recurring.forEach((r) => add('recurring', r))
   plan.allocations.filter((a) => bucketKind.get(a.bucketId) !== 'spending').forEach((a) => add('allocations', a))
+  ;(plan.transfers ?? []).forEach((t) => add('transfers', t))
   // Zero-amount occurrences (e.g. a $0 placeholder) are not real money movements.
   return out.filter((e) => e.amount > 0 || e.skipped).sort((a, b) => a.date.localeCompare(b.date))
 }
@@ -152,7 +170,7 @@ export function scheduledEntries(
 type Touch = { actor: string; now: string }
 
 function mapItem(plan: PlanDoc, kind: SeriesKind, itemId: string, fn: (item: SeriesItem) => SeriesItem | null): PlanDoc {
-  const list = (plan[kind] as SeriesItem[]).flatMap((item) => {
+  const list = ((plan[kind] ?? []) as SeriesItem[]).flatMap((item) => {
     if (item.id !== itemId) return [item]
     const next = fn(item)
     return next ? [next] : []
@@ -233,7 +251,7 @@ export function splitSeriesAt(
   newId: string,
   t: Touch,
 ): PlanDoc {
-  const item = (plan[kind] as SeriesItem[]).find((x) => x.id === itemId)
+  const item = ((plan[kind] ?? []) as SeriesItem[]).find((x) => x.id === itemId)
   if (!item) return plan
   const startDate = patch.date ?? originalDate
   const shifted = startDate !== originalDate
@@ -252,27 +270,53 @@ export function splitSeriesAt(
   }
   const ended = endSeriesBefore(plan, kind, itemId, originalDate, t)
   const created = { ...following, id: newId, createdAt: t.now, createdBy: t.actor, updatedAt: t.now, updatedBy: t.actor }
-  return { ...ended, [kind]: [...(ended[kind] as SeriesItem[]), created] }
+  return { ...ended, [kind]: [...((ended[kind] ?? []) as SeriesItem[]), created] }
 }
 
 export function deleteSeries(plan: PlanDoc, kind: SeriesKind, itemId: string): PlanDoc {
   return mapItem(plan, kind, itemId, () => null)
 }
 
+const rootId = (i: SeriesItem) => i.copiedFrom ?? i.id
+
+function cloneInto<T extends SeriesItem>(items: T[], newId: () => string, t: Touch): T[] {
+  return items.map((i) => ({
+    ...i,
+    id: newId(),
+    copiedFrom: rootId(i),
+    exceptions: undefined,
+    overrides: undefined,
+    createdAt: t.now,
+    createdBy: t.actor,
+    updatedAt: t.now,
+    updatedBy: t.actor,
+  }))
+}
+
+/** Series in `previous` that continue past its FY but have no copy in `current` (e.g. started last FY). */
+export function ongoingSeries(previous: PlanDoc, current: PlanDoc | undefined, currentFyStart: ISODate): Array<{ kind: SeriesKind; item: SeriesItem }> {
+  const present = new Set(SERIES_KINDS.flatMap((k) => ((current?.[k] ?? []) as SeriesItem[]).map(rootId)))
+  return SERIES_KINDS.flatMap((kind) =>
+    ((previous[kind] ?? []) as SeriesItem[])
+      .filter((i) => (!i.schedule.endDate || i.schedule.endDate >= currentFyStart) && i.schedule.frequency !== 'once')
+      .filter((i) => !present.has(rootId(i)))
+      .map((item) => ({ kind, item })),
+  )
+}
+
+/** Adds the ongoing series of `previous` into `current` (fresh ids, linked via `copiedFrom`). */
+export function carryOver(previous: PlanDoc, current: PlanDoc, currentFyStart: ISODate, newId: () => string, t: Touch): PlanDoc {
+  const next = { ...current }
+  for (const kind of SERIES_KINDS) {
+    const items = ongoingSeries(previous, current, currentFyStart)
+      .filter((x) => x.kind === kind)
+      .map((x) => x.item)
+    ;(next as Record<SeriesKind, SeriesItem[]>)[kind] = [...((current[kind] ?? []) as SeriesItem[]), ...cloneInto(items, newId, t)]
+  }
+  return next
+}
+
 /** Starts a new FY plan from an existing one (fresh ids, no per-occurrence exceptions or month overrides). */
 export function copyPlan(from: PlanDoc, toFy: number, toFyStart: ISODate, newId: () => string, t: Touch): PlanDoc {
-  const clone = <T extends SeriesItem>(items: T[]): T[] =>
-    items
-      .filter((i) => !i.schedule.endDate || i.schedule.endDate >= toFyStart)
-      .map((i) => ({
-        ...i,
-        id: newId(),
-        exceptions: undefined,
-        overrides: undefined,
-        createdAt: t.now,
-        createdBy: t.actor,
-        updatedAt: t.now,
-        updatedBy: t.actor,
-      }))
-  return { ...from, fy: toFy, incomes: clone(from.incomes), recurring: clone(from.recurring), allocations: clone(from.allocations) }
+  return carryOver(from, { ...from, fy: toFy, incomes: [], recurring: [], allocations: [], transfers: [] }, toFyStart, newId, t)
 }

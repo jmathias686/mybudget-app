@@ -111,7 +111,6 @@ export function PlanPage() {
     }))
     .filter((g) => g.items.length > 0)
 
-  const isEmpty = plan.incomes.length + plan.recurring.length + plan.allocations.length === 0
   const forms = (
     <>
       {editing?.kind === 'income' && <IncomeForm existing={editing.item} onClose={() => setEditing(null)} />}
@@ -157,7 +156,7 @@ export function PlanPage() {
           <h1>Plan</h1>
           {addButtons}
         </div>
-        {isEmpty && <PlanRollover />}
+        <PlanRollover />
         <div className="month-strip" role="group" aria-label="Month">
           {months.map((m) => (
             <button key={m} className="choice" aria-pressed={m === phoneMonth} onClick={() => setPhoneMonth(m)}>
@@ -261,7 +260,7 @@ export function PlanPage() {
         <h1>Plan</h1>
         {addButtons}
       </div>
-      {isEmpty && <PlanRollover />}
+      <PlanRollover />
 
       <Card title="Budget summary" actions={<span className="muted small">Highlighted = extra pay / payment that month</span>}>
         <div className="table-wrap">

@@ -14,6 +14,7 @@ import {
 } from '../domain/schema'
 import { describeSplit, splitAmount } from '../domain/splits'
 import { useBudget } from '../state/budget'
+import { accountLabel } from './accountMeta'
 import { bucketIcon, categoryIcon } from './icons'
 import { ChoiceGroup, MoneyInput, PayerPicker, SplitSelect } from './inputs'
 import { Alert, Field, Modal } from './ui'
@@ -23,7 +24,8 @@ type Repeat = Frequency | 'none'
 const MODES: Array<{ value: TransactionType; icon: string; label: string; hint: string }> = [
   { value: 'expense', icon: '💸', label: 'Expense', hint: 'Money spent' },
   { value: 'income', icon: '💰', label: 'Income', hint: 'Money received' },
-  { value: 'savings', icon: '🏦', label: 'Savings', hint: 'Transfer to a goal' },
+  { value: 'savings', icon: '🏦', label: 'Savings', hint: 'Put towards a goal' },
+  { value: 'transfer', icon: '↔️', label: 'Transfer', hint: 'Between accounts' },
 ]
 
 /**
@@ -41,8 +43,16 @@ export function EntryForm({ existing, onClose }: { existing?: Transaction; onClo
   const [description, setDescription] = useState(existing?.description ?? '')
   const [categoryId, setCategoryId] = useState(existing?.categoryId ?? '')
   const [bucketId, setBucketId] = useState(existing?.bucketId ?? '')
-  const [accountId, setAccountId] = useState(existing?.accountId ?? '')
   const [paidBy, setPaidBy] = useState(existing?.paidBy ?? meId)
+  const defaultAccountFor = (payer: string) => {
+    const owned = household.accounts.filter(
+      (a) => !a.archived && (payer === JOINT_PAYER ? a.ownership.type === 'joint' : a.ownership.type === 'personal' && a.ownership.personId === payer),
+    )
+    return (owned.find((a) => a.kind === 'everyday') ?? owned[0])?.id ?? ''
+  }
+  const [accountId, setAccountId] = useState(existing ? (existing.accountId ?? '') : defaultAccountFor(meId))
+  const [accountTouched, setAccountTouched] = useState(!!existing)
+  const [toAccountId, setToAccountId] = useState(existing?.toAccountId ?? '')
   const [forWhom, setForWhom] = useState<string>(
     existing ? (existing.ownership.type === 'joint' ? 'joint' : existing.ownership.personId) : 'joint',
   )
@@ -52,14 +62,22 @@ export function EntryForm({ existing, onClose }: { existing?: Transaction; onClo
   const [repeat, setRepeat] = useState<Repeat>('none')
   const [endDate, setEndDate] = useState('')
   const [notes, setNotes] = useState(existing?.notes ?? '')
-  const [showMore, setShowMore] = useState(!!existing?.accountId || !!existing?.notes)
+  const [showMore, setShowMore] = useState(!!existing?.notes)
   const [error, setError] = useState<string | null>(null)
 
   const changeMode = (m: TransactionType) => {
     setMode(m)
     setCategoryId('')
     setError(null)
-    if (m === 'income' && paidBy === JOINT_PAYER) setPaidBy(meId)
+    if (m === 'income' && paidBy === JOINT_PAYER) changePayer(meId)
+  }
+  const changePayer = (p: string) => {
+    setPaidBy(p)
+    if (!accountTouched) setAccountId(defaultAccountFor(p))
+  }
+  const changeAccount = (id: string) => {
+    setAccountId(id)
+    setAccountTouched(true)
   }
 
   // Savings and income count for whoever moved/received the money (or jointly when it's joint money).
@@ -92,11 +110,19 @@ export function EntryForm({ existing, onClose }: { existing?: Transaction; onClo
     e.preventDefault()
     setError(null)
     if (!cents || cents <= 0) return setError('Enter an amount greater than zero')
-    if (mode !== 'savings' && !categoryId) return setError('Pick what it was for')
+    if ((mode === 'expense' || mode === 'income') && !categoryId) return setError('Pick what it was for')
     if (mode === 'savings' && !bucketId) return setError('Pick a goal')
+    if (mode === 'transfer') {
+      if (!accountId || !toAccountId) return setError('Choose both accounts')
+      if (accountId === toAccountId) return setError('Choose two different accounts')
+    }
     const catName = household.categories.find((c) => c.id === categoryId)?.name
     const goalName = household.buckets.find((x) => x.id === bucketId)?.name
-    const name = description.trim() || (mode === 'savings' ? `To ${goalName}` : catName) || 'Entry'
+    const accName = (id: string) => household.accounts.find((a) => a.id === id)?.name ?? ''
+    const name =
+      description.trim() ||
+      (mode === 'savings' ? `To ${goalName}` : mode === 'transfer' ? `${accName(accountId)} → ${accName(toAccountId)}` : catName) ||
+      'Entry'
 
     if (repeat !== 'none') {
       const schedule = { frequency: repeat, startDate: date, ...(endDate ? { endDate } : {}) }
@@ -108,8 +134,10 @@ export function EntryForm({ existing, onClose }: { existing?: Transaction; onClo
         ok = await b.savePlanItem('incomes', { ...base, personId: paidBy, name, netAmount: cents, categoryId }, fy)
       } else if (mode === 'expense') {
         ok = await b.savePlanItem('recurring', { ...base, name, categoryId, amount: cents, ownership, paidBy }, fy)
-      } else {
+      } else if (mode === 'savings') {
         ok = await b.savePlanItem('allocations', { ...base, bucketId, amount: cents, ownership, paidBy, notes: description.trim() || undefined }, fy)
+      } else {
+        ok = await b.savePlanItem('transfers', { ...base, name, amount: cents, fromAccountId: accountId, toAccountId, paidBy }, fy)
       }
       if (ok) onClose()
       return
@@ -123,9 +151,10 @@ export function EntryForm({ existing, onClose }: { existing?: Transaction; onClo
         type: mode,
         amount: cents,
         description: name,
-        categoryId: mode === 'savings' ? undefined : categoryId,
+        categoryId: mode === 'expense' || mode === 'income' ? categoryId : undefined,
         bucketId: mode === 'savings' ? bucketId : undefined,
         accountId: accountId || undefined,
+        toAccountId: mode === 'transfer' ? toAccountId : undefined,
         paidBy,
         ownership,
         recurringId: undefined,
@@ -161,9 +190,25 @@ export function EntryForm({ existing, onClose }: { existing?: Transaction; onClo
           <MoneyInput value={amount} onChange={setAmount} required className="amount-input" ariaLabel="Amount" />
         </label>
 
-        <Field label={mode === 'income' ? 'Who received it?' : mode === 'savings' ? 'From' : 'Who paid?'} group>
-          <PayerPicker value={paidBy} onChange={setPaidBy} people={people} label="Payer" allowJoint />
-        </Field>
+        {mode === 'transfer' ? (
+          <div className="form-grid">
+            <Field label="From account">
+              <AccountSelect value={accountId} onChange={changeAccount} placeholder="Choose…" />
+            </Field>
+            <Field label="To account">
+              <AccountSelect value={toAccountId} onChange={setToAccountId} placeholder="Choose…" />
+            </Field>
+          </div>
+        ) : (
+          <>
+            <Field label={mode === 'income' ? 'Who received it?' : mode === 'savings' ? 'Whose money?' : 'Who paid?'} group>
+              <PayerPicker value={paidBy} onChange={changePayer} people={people} label="Payer" allowJoint />
+            </Field>
+            <Field label={mode === 'income' ? 'Paid into account' : 'From account'} hint="Keeps account balances up to date">
+              <AccountSelect value={accountId} onChange={changeAccount} placeholder="— Not specified —" />
+            </Field>
+          </>
+        )}
 
         {mode === 'expense' && (
           <Field label="Who is it for?" group>
@@ -177,8 +222,16 @@ export function EntryForm({ existing, onClose }: { existing?: Transaction; onClo
           </Field>
         )}
 
-        {mode === 'savings' ? (
-          <Field label="Into which goal?" group>
+        {mode === 'transfer' ? null : mode === 'savings' ? (
+          <Field
+            label="Into which goal?"
+            group
+            hint={(() => {
+              const g = goals.find((x) => x.id === bucketId)
+              const acc = household.accounts.find((a) => a.id === g?.accountId)
+              return acc ? `Money goes into ${acc.name}` : g ? 'Tip: set the account this goal is held in (Goals → Edit)' : undefined
+            })()}
+          >
             <div className="goal-tiles">
               {goals.map((g) => (
                 <button type="button" key={g.id} className="goal-tile" aria-pressed={bucketId === g.id} onClick={() => setBucketId(g.id)}>
@@ -251,26 +304,12 @@ export function EntryForm({ existing, onClose }: { existing?: Transaction; onClo
         )}
 
         {showMore ? (
-          <div className="form-grid">
-            <Field label="Account">
-              <select className="input" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-                <option value="">—</option>
-                {household.accounts
-                  .filter((a) => !a.archived)
-                  .map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-              </select>
-            </Field>
-            <Field label="Notes">
-              <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
-            </Field>
-          </div>
+          <Field label="Notes">
+            <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </Field>
         ) : (
           <button type="button" className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setShowMore(true)}>
-            + Account & notes
+            + Notes
           </button>
         )}
 
@@ -294,5 +333,29 @@ export function EntryForm({ existing, onClose }: { existing?: Transaction; onClo
         </div>
       </form>
     </Modal>
+  )
+}
+
+/** Accounts grouped by owner. */
+export function AccountSelect({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  const { household } = useBudget()
+  const accounts = household.accounts.filter((a) => !a.archived || a.id === value)
+  const owners: Array<[string, string]> = [...household.people.map((p) => [p.id, p.name] as [string, string]), ['joint', 'Joint']]
+  return (
+    <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{placeholder}</option>
+      {owners.map(([id, label]) => {
+        const list = accounts.filter((a) => (a.ownership.type === 'joint' ? 'joint' : a.ownership.personId) === id)
+        return list.length === 0 ? null : (
+          <optgroup key={id} label={label}>
+            {list.map((a) => (
+              <option key={a.id} value={a.id}>
+                {accountLabel(a)}
+              </option>
+            ))}
+          </optgroup>
+        )
+      })}
+    </select>
   )
 }

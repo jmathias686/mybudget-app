@@ -3,8 +3,9 @@ import { fyRange } from '../domain/dates'
 import { parseMoney } from '../domain/money'
 import { newId } from '../domain/records'
 import { defaultPayer } from '../domain/scheduled'
-import { JOINT_PAYER, type Allocation, type Category, type IncomeSource, type Ownership, type RecurringItem, type Schedule } from '../domain/schema'
+import { JOINT_PAYER, type Allocation, type Category, type IncomeSource, type Ownership, type RecurringItem, type Schedule, type TransferSeries } from '../domain/schema'
 import { useBudget } from '../state/budget'
+import { AccountSelect } from './EntryForm'
 import { MoneyInput, OwnershipPicker, PayerPicker, ScheduleFields } from './inputs'
 import { Alert, Field, Modal } from './ui'
 
@@ -38,21 +39,6 @@ function CategorySelect({
   )
 }
 
-function AccountSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const { household } = useBudget()
-  return (
-    <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">—</option>
-      {household.accounts
-        .filter((a) => !a.archived)
-        .map((a) => (
-          <option key={a.id} value={a.id}>
-            {a.name}
-          </option>
-        ))}
-    </select>
-  )
-}
 
 function FormModal({
   title,
@@ -165,7 +151,7 @@ export function RecurringForm({ existing, onClose }: { existing?: RecurringItem;
           <MoneyInput value={amount} onChange={setAmount} required />
         </Field>
         <Field label="Paid from account">
-          <AccountSelect value={accountId} onChange={setAccountId} />
+          <AccountSelect value={accountId} onChange={setAccountId} placeholder="—" />
         </Field>
       </div>
       <ScheduleFields value={schedule} onChange={setSchedule} />
@@ -238,7 +224,7 @@ export function IncomeForm({ existing, onClose }: { existing?: IncomeSource; onC
           <MoneyInput value={amount} onChange={setAmount} required />
         </Field>
         <Field label="Paid into">
-          <AccountSelect value={accountId} onChange={setAccountId} />
+          <AccountSelect value={accountId} onChange={setAccountId} placeholder="—" />
         </Field>
       </div>
       <ScheduleFields value={schedule} onChange={setSchedule} />
@@ -258,6 +244,7 @@ export function AllocationForm({ existing, onClose }: { existing?: Allocation; o
   const [schedule, setSchedule] = useState<Schedule>(existing?.schedule ?? defaultSchedule('monthly', fyStart))
   const [ownership, setOwnership] = useState<Ownership>(existing?.ownership ?? JOINT_DEFAULT)
   const [paidBy, setPaidBy] = useState(() => (existing ? defaultPayer('allocations', existing) : JOINT_PAYER))
+  const [accountId, setAccountId] = useState(existing?.accountId ?? '')
   const [error, setError] = useState<string | null>(null)
 
   const submit = async () => {
@@ -272,6 +259,7 @@ export function AllocationForm({ existing, onClose }: { existing?: Allocation; o
       schedule,
       ownership,
       paidBy,
+      accountId: accountId || undefined,
     })
     if (ok) onClose()
   }
@@ -305,11 +293,77 @@ export function AllocationForm({ existing, onClose }: { existing?: Allocation; o
         </Field>
       </div>
       <ScheduleFields value={schedule} onChange={setSchedule} />
-      <Field label="Transferred from" group>
+      <Field label="Whose money" group>
         <PayerPicker value={paidBy} onChange={setPaidBy} people={household.people} />
+      </Field>
+      <Field label="From account" hint="The goal’s own account is where it goes">
+        <AccountSelect value={accountId} onChange={setAccountId} placeholder="— Not specified —" />
       </Field>
       <Field label="Counts as whose savings" group>
         <OwnershipPicker value={ownership} onChange={setOwnership} people={household.people} jointLabel="👫 Shared" />
+      </Field>
+    </FormModal>
+  )
+}
+
+export function TransferForm({ existing, onClose }: { existing?: TransferSeries; onClose: () => void }) {
+  const b = useBudget()
+  const [name, setName] = useState(existing?.name ?? '')
+  const [amount, setAmount] = useState(centsToInput(existing?.amount))
+  const [schedule, setSchedule] = useState<Schedule>(existing?.schedule ?? defaultSchedule('monthly', b.today))
+  const [fromAccountId, setFrom] = useState(existing?.fromAccountId ?? '')
+  const [toAccountId, setTo] = useState(existing?.toAccountId ?? '')
+  const [notes, setNotes] = useState(existing?.notes ?? '')
+  const [error, setError] = useState<string | null>(null)
+  const accName = (id: string) => b.household.accounts.find((a) => a.id === id)?.name ?? ''
+
+  const submit = async () => {
+    const cents = parseMoney(amount)
+    if (cents === null || cents <= 0) return setError('Enter an amount greater than zero')
+    if (!fromAccountId || !toAccountId) return setError('Choose both accounts')
+    if (fromAccountId === toAccountId) return setError('Choose two different accounts')
+    const ok = await b.savePlanItem('transfers', {
+      ...existing,
+      id: existing?.id ?? newId(),
+      name: name.trim() || `${accName(fromAccountId)} → ${accName(toAccountId)}`,
+      amount: cents,
+      schedule,
+      fromAccountId,
+      toAccountId,
+      paidBy: existing?.paidBy ?? JOINT_PAYER,
+      notes: notes.trim() || undefined,
+    })
+    if (ok) onClose()
+  }
+  const remove = async () => {
+    if (existing && confirm(`Delete the "${existing.name}" transfer series?`) && (await b.deletePlanItem('transfers', existing.id))) onClose()
+  }
+
+  return (
+    <FormModal
+      title={existing ? 'Edit scheduled transfer' : 'New scheduled transfer'}
+      onClose={onClose}
+      onSubmit={submit}
+      onDelete={existing ? remove : undefined}
+      error={error}
+    >
+      <div className="form-grid">
+        <Field label="From account">
+          <AccountSelect value={fromAccountId} onChange={setFrom} placeholder="Choose…" />
+        </Field>
+        <Field label="To account">
+          <AccountSelect value={toAccountId} onChange={setTo} placeholder="Choose…" />
+        </Field>
+        <Field label="Amount each time">
+          <MoneyInput value={amount} onChange={setAmount} required />
+        </Field>
+        <Field label="Name (optional)">
+          <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Pay day sweep to offset" />
+        </Field>
+      </div>
+      <ScheduleFields value={schedule} onChange={setSchedule} />
+      <Field label="Notes">
+        <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </Field>
     </FormModal>
   )

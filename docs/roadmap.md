@@ -16,7 +16,12 @@
 - [ ] Month cell overrides in the Plan grid (click to edit)
 - [x] Accounts & cards per person, user-defined goals held in accounts
 - [x] Mortgage tab: offset, principal/interest, payoff, lower-repayment tip, what-ifs; dashboard widget
-- [ ] Categories CRUD in Settings
+- [x] Stay signed in across refreshes (non-extractable key in IndexedDB; optional 30-day remember)
+- [x] Accounts tab: balances, in/out per month, spendable per person, scheduled transfers; dashboard account & savings widgets
+- [x] Transfers between accounts (one-off & scheduled), managed funds / shares accounts
+- [x] Custom categories (add, icon, regroup, archive, merge); Car and Medical defaults
+- [x] Daily-interest mortgage model with statement check; repayments always counted as expenses
+- [x] Carry ongoing series into the next financial year
 - [ ] Mortgage: rate history, fixed/variable splits, redraw
 - [ ] PWA: installable on phone home screen, offline read-only cache (encrypted)
 

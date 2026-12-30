@@ -13,7 +13,7 @@
 | Financial data | Public download of files | AES-256-GCM encryption with a random 256-bit data key (DEK) |
 | DEK | Offline password guessing against public `keyring.json` | Argon2id (64 MiB, t=3) per-user key slots + passphrase policy |
 | GitHub write token | Theft → vandalise data / code | Token stored only inside the keyring, encrypted with the DEK; fine-grained, single-repo, `Contents` only, expiring |
-| Session | Shoulder-surfing / unattended device | Keys only in memory, auto-lock on idle, manual lock, no persistence across reloads |
+| Session | Shoulder-surfing / unattended device | Auto-lock on idle, manual lock; reload-resume stores only a non-extractable key with an expiry |
 | App code | XSS / supply chain → steal passwords | Strict CSP, React escaping, no third-party CDNs, lockfile + Dependabot, pinned Actions |
 | Data integrity | Tampering / swapping files | GCM authentication tag + AAD binding each ciphertext to household + file path |
 
@@ -92,7 +92,14 @@ The plaintext inside is the JSON document validated by Zod after decryption.
 
 ### Lock / logout
 
-* Manual **Lock** button, **auto-lock** after `settings.autoLockMinutes` (default 15) without interaction, and a page reload always locks.
+* Manual **Lock** button and **auto-lock** after `settings.autoLockMinutes` (default 15) without interaction.
+* **Surviving a refresh**: after login the data key is stored in IndexedDB as a **non-extractable `CryptoKey`** – the browser can
+  use it to decrypt, but its bytes can never be read or exported. Stored alongside: household id, key-slot id, username and an expiry.
+  The password and the GitHub token are **never** stored; on reload the token is re-decrypted from the public keyring with the key.
+  * Default: the expiry slides with activity by the auto-lock time, so a refresh within that window resumes the session.
+  * **Remember this device (30 days)** (opt-in on the login page): fixed 30-day expiry and no idle auto-lock. Use only on your own devices.
+  * Resume is refused if the key slot was removed or the data key rotated. **Lock** deletes the stored key immediately.
+  * Residual risk: someone with access to the unlocked browser profile (or an XSS bug) can *use* the key until expiry, though not export it.
 * Nothing sensitive is written to `localStorage`/`sessionStorage` (only non-secret UI preferences and the last username).
 
 ### Password change / members

@@ -1,4 +1,4 @@
-import { createKeyring, keyringSchema, unlockKeyring, type Keyring, type KeyringSecrets } from '../crypto/keyring'
+import { createKeyring, keyringSchema, openSecretsWithDek, unlockKeyring, type Keyring, type KeyringSecrets } from '../crypto/keyring'
 import { fyOf, todayISO } from '../domain/dates'
 import { createHousehold, createPlan } from '../domain/defaults'
 import { newId } from '../domain/records'
@@ -28,6 +28,7 @@ export async function saveKeyring(gh: GitHubClient, keyring: Keyring, sha: strin
 }
 
 export interface UnlockedVault {
+  dek: CryptoKey
   gh: GitHubClient
   backend: EncryptedBackend
   keyring: Keyring
@@ -44,8 +45,38 @@ export async function login(config: RepoConfig, username: string, password: stri
   const { dek, slot, secrets } = await unlockKeyring(found.keyring, username, password)
   const gh = anon.withToken(secrets.githubToken)
   return {
+    dek,
     gh,
     backend: new EncryptedBackend(gh, dek, found.keyring.householdId, found.keyring.dekId),
+    keyring: found.keyring,
+    keyringSha: found.sha,
+    slotId: slot.id,
+    mustChangePassword: slot.mustChangePassword,
+    secrets,
+  }
+}
+
+/** Resumes a session from a stored (non-extractable) data key. Returns null if the login or key is no longer valid. */
+export async function resume(
+  config: RepoConfig,
+  saved: { dek: CryptoKey; householdId: string; slotId: string },
+): Promise<UnlockedVault | null> {
+  const anon = new GitHubClient(config)
+  const found = await fetchKeyring(anon)
+  if (!found || found.keyring.householdId !== saved.householdId) return null
+  const slot = found.keyring.slots.find((s) => s.id === saved.slotId)
+  if (!slot) return null
+  let secrets: KeyringSecrets
+  try {
+    secrets = await openSecretsWithDek(found.keyring, saved.dek)
+  } catch {
+    return null // data key was rotated
+  }
+  const gh = anon.withToken(secrets.githubToken)
+  return {
+    dek: saved.dek,
+    gh,
+    backend: new EncryptedBackend(gh, saved.dek, found.keyring.householdId, found.keyring.dekId),
     keyring: found.keyring,
     keyringSha: found.sha,
     slotId: slot.id,

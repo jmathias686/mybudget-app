@@ -13,7 +13,7 @@ export function jointBalances(
   const bal: Record<string, Cents> = Object.fromEntries(ctx.personIds.map((id) => [id, 0]))
   for (const t of transactions) {
     // Paid from joint money: nobody fronted anything for anyone else.
-    if (t.paidBy === JOINT_PAYER) continue
+    if (t.paidBy === JOINT_PAYER || t.type === 'transfer') continue
     // Income received on behalf of others means the receiver owes them their share.
     const sign = t.type === 'income' ? -1 : 1
     bal[t.paidBy] = (bal[t.paidBy] ?? 0) + sign * t.amount

@@ -1,3 +1,4 @@
+import { INVESTMENT_KINDS } from './accounts'
 import { fyMonths, monthOf } from './dates'
 import { sum } from './money'
 import { amountInMonth } from './recurrence'
@@ -116,6 +117,11 @@ export function projectMonth(
     if (bucketKind.get(alloc.bucketId) === 'spending') f.spending += scoped
     else f.savings += scoped
   }
+  const joint = { type: 'joint', split: { method: 'household-default' } } as const
+  for (const tr of plan.transfers ?? []) {
+    const invested = investedBy(tr.fromAccountId, tr.toAccountId, household, amountInMonth(tr, month))
+    if (invested !== 0) f.savings += sum(Object.values(scopedShares(invested, joint, scope, ctx)))
+  }
   return f
 }
 
@@ -138,13 +144,27 @@ export function actualMonth(
         f.income += v
         add(f.incomeByPerson, pid, v)
       }
-    } else {
+    } else if (t.type === 'savings') {
       const scoped = sum(Object.values(scopedShares(t.amount, t.ownership, scope, ctx)))
       f.savings += scoped
       if (t.bucketId) add(f.byBucket, t.bucketId, scoped)
+    } else {
+      f.savings += sum(Object.values(scopedShares(investedBy(t.accountId, t.toAccountId, household, t.amount), t.ownership, scope, ctx)))
     }
   }
   return f
+}
+
+/**
+ * Transfers just move money, except into or out of investment accounts (managed funds, shares, investment):
+ * cash → investment counts as saved, investment → cash as un-saved.
+ */
+export function investedBy(fromId: string | undefined, toId: string | undefined, household: HouseholdDoc, amount: Cents): Cents {
+  const kind = (id?: string) => household.accounts.find((a) => a.id === id)?.kind
+  const isInv = (id?: string) => !!id && INVESTMENT_KINDS.includes(kind(id)!)
+  if (isInv(toId) && !isInv(fromId)) return amount
+  if (isInv(fromId) && !isInv(toId)) return -amount
+  return 0
 }
 
 export const netOf = (f: MonthFigures): Cents => f.income - f.expenses

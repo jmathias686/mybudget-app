@@ -604,8 +604,13 @@ table.table {
 }
 .mode-tiles {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 8px;
+}
+@media (max-width: 480px) {
+  .mode-tiles {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 .mode-tile,
 .goal-tile {

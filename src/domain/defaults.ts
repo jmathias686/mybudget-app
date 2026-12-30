@@ -4,12 +4,13 @@ import { SCHEMA_VERSION } from './schema'
 export const PERSON_COLOURS = ['#3b82f6', '#f97316', '#a855f7', '#ec4899']
 export const JOINT_COLOUR = '#14b8a6'
 
-export const CATEGORY_GROUPS = ['Housing', 'Travel', 'Lifestyle', 'Utilities & Debt', 'Other', 'Income'] as const
+export const CATEGORY_GROUPS = ['Housing', 'Travel', 'Lifestyle', 'Health', 'Utilities & Debt', 'Other', 'Income'] as const
 
 export const GROUP_COLOURS: Record<string, string> = {
   Housing: '#6366f1',
   Travel: '#0ea5e9',
   Lifestyle: '#f59e0b',
+  Health: '#ec4899',
   'Utilities & Debt': '#ef4444',
   Other: '#64748b',
   Income: '#22c55e',
@@ -32,26 +33,24 @@ const PALETTE = [
 
 /** Seed categories – mirrors the groups used in the FY27 spreadsheet. */
 const SEED_CATEGORIES: Array<[string, string, string, Category['kind']]> = [
-  ['rent', 'Rent / mortgage', 'Housing', 'expense'],
+  ['mortgage', 'Mortgage repayments', 'Housing', 'expense'],
+  ['rent', 'Rent', 'Housing', 'expense'],
   ['home', 'Home & maintenance', 'Housing', 'expense'],
   ['commute', 'Regular commutes', 'Travel', 'expense'],
   ['rideshare', 'Rideshare & taxis', 'Travel', 'expense'],
-  ['fuel', 'Fuel', 'Travel', 'expense'],
-  ['car-maintenance', 'Car maintenance', 'Travel', 'expense'],
-  ['car-insurance', 'Car insurance', 'Travel', 'expense'],
-  ['ctp', 'CTP', 'Travel', 'expense'],
-  ['car-rego', 'Car rego', 'Travel', 'expense'],
+  ['car', 'Car', 'Travel', 'expense'],
   ['subscriptions', 'Subscriptions', 'Lifestyle', 'expense'],
   ['fitness', 'Fitness & sport', 'Lifestyle', 'expense'],
   ['entertainment', 'Entertainment', 'Lifestyle', 'expense'],
   ['groceries', 'Groceries', 'Lifestyle', 'expense'],
   ['eating-out', 'Eating out', 'Lifestyle', 'expense'],
   ['clothing', 'Clothing', 'Lifestyle', 'expense'],
+  ['health-insurance', 'Health insurance', 'Health', 'expense'],
+  ['medical', 'Medical', 'Health', 'expense'],
   ['phone', 'Phone', 'Utilities & Debt', 'expense'],
   ['internet', 'Internet', 'Utilities & Debt', 'expense'],
   ['electricity', 'Electricity', 'Utilities & Debt', 'expense'],
   ['water', 'Water', 'Utilities & Debt', 'expense'],
-  ['health-insurance', 'Health insurance', 'Utilities & Debt', 'expense'],
   ['student-loan', 'Student loan (voluntary)', 'Utilities & Debt', 'expense'],
   ['large', 'Large expenses', 'Other', 'expense'],
   ['investment-fees', 'Investment fees', 'Other', 'expense'],
@@ -126,5 +125,5 @@ export function createHousehold(name: string, people: NewPerson[]): HouseholdDoc
 }
 
 export function createPlan(fy: number): PlanDoc {
-  return { schemaVersion: SCHEMA_VERSION, fy, incomes: [], recurring: [], allocations: [] }
+  return { schemaVersion: SCHEMA_VERSION, fy, incomes: [], recurring: [], allocations: [], transfers: [] }
 }

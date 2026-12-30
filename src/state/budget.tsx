@@ -1,18 +1,21 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { fyMonths, fyOf, fyRange, monthOf, todayISO } from '../domain/dates'
+import { addDays, fyMonths, fyOf, fyRange, monthOf, todayISO } from '../domain/dates'
+import { repaymentDates } from '../domain/mortgage'
 import { createPlan } from '../domain/defaults'
 import { buildSplitContext } from '../domain/projections'
 import { newId, nowISO, removeById, stamp, upsertById } from '../domain/records'
 import {
-  copyPlan,
+  carryOver,
   deleteSeries,
   endSeriesBefore,
   linkKey,
+  ongoingSeries,
   scheduledEntries,
   setOccurrenceException,
   splitSeriesAt,
   updateSeries,
   type ScheduledEntry,
+  type SeriesItem,
   type SeriesKind,
   type SeriesPatch,
 } from '../domain/scheduled'
@@ -25,7 +28,10 @@ import {
   type Audit,
   type HouseholdDoc,
   type LedgerDoc,
+  type Loan,
   type OccurrenceException,
+  JOINT_PAYER,
+  type RecurringItem,
   type Person,
   type PlanDoc,
   type Settlement,
@@ -80,12 +86,27 @@ interface BudgetApi {
   editSeries(entry: ScheduledEntry, patch: SeriesPatch): Promise<boolean>
   deleteFollowing(entry: ScheduledEntry): Promise<boolean>
   deleteWholeSeries(entry: ScheduledEntry): Promise<boolean>
-  copyPreviousPlan(): Promise<boolean>
+  /** Series from last FY that continue into the selected FY but aren't in its plan yet. */
+  ongoing: Array<{ kind: SeriesKind; item: SeriesItem }>
+  carryOverPrevious(): Promise<boolean>
+  /** Moves every transaction & series from `fromIds` to `toId`, then archives the old categories. */
+  mergeCategories(fromIds: string[], toId: string): Promise<boolean>
+  /** Saves a loan and keeps its repayments in the current FY plan as a regular expense. */
+  saveLoan(loan: Loan): Promise<boolean>
   updateHousehold(mutate: (h: HouseholdDoc) => HouseholdDoc): Promise<boolean>
   exportAll(): Record<string, unknown>
 }
 
 const BudgetContext = createContext<BudgetApi | null>(null)
+
+const MORTGAGE_CATEGORY = {
+  id: 'cat-mortgage',
+  name: 'Mortgage repayments',
+  group: 'Housing',
+  kind: 'expense' as const,
+  colour: '#6366f1',
+  archived: false,
+}
 
 const emptyLedger = (month: YearMonth): LedgerDoc => ({ schemaVersion: SCHEMA_VERSION, month, transactions: [], settlements: [] })
 
@@ -256,7 +277,7 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
       savePlanItem: (key, draft, year = data.fy) =>
         run(() => {
           let item = stamp(draft as Draft<PlanItem<typeof key>>, actor) as PlanItem<typeof key>
-          if (key !== 'incomes') item = freezeIfPaidByPerson(item as PlanItem<'recurring'>) as PlanItem<typeof key>
+          if (key === 'recurring' || key === 'allocations') item = freezeIfPaidByPerson(item as PlanItem<'recurring'>) as PlanItem<typeof key>
           return updatePlan(year, (p) => ({ ...p, [key]: upsertById(p[key] as Array<{ id: string }>, item) }))
         }),
 
@@ -271,14 +292,105 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
       deleteFollowing: (e) => run(() => updatePlan(e.fy, (p) => endSeriesBefore(p, e.kind, e.itemId, e.originalDate, touch()))),
       deleteWholeSeries: (e) => run(() => updatePlan(e.fy, (p) => deleteSeries(p, e.kind, e.itemId))),
 
-      copyPreviousPlan: () =>
+      ongoing: data.plans[data.fy - 1] ? ongoingSeries(data.plans[data.fy - 1], data.plans[data.fy], range.start) : [],
+      carryOverPrevious: () =>
         run(async () => {
           const previous = data.plans[data.fy - 1]
-          if (!previous) throw new Error('There is no previous financial year plan to copy')
-          await updatePlan(data.fy, (cur) => {
-            if (cur.incomes.length + cur.recurring.length + cur.allocations.length > 0) return cur
-            return copyPlan(previous, data.fy, range.start, newId, touch())
+          if (!previous) throw new Error('There is no previous financial year plan')
+          await updatePlan(data.fy, (cur) => carryOver(previous, cur, range.start, newId, touch()))
+        }),
+
+      mergeCategories: (fromIds, toId) =>
+        run(async () => {
+          const from = new Set(fromIds.filter((id) => id !== toId))
+          if (from.size === 0) return
+          const swap = <T extends { categoryId?: string }>(x: T): T => (x.categoryId && from.has(x.categoryId) ? { ...x, categoryId: toId } : x)
+          for (const [month, ledger] of Object.entries(data.ledgers)) {
+            if (ledger?.transactions.some((t) => t.categoryId && from.has(t.categoryId)))
+              await updateLedger(month, (l) => ({ ...l, transactions: l.transactions.map(swap) }))
+          }
+          for (const p of Object.values(data.plans)) {
+            if ([...p.incomes, ...p.recurring].some((x) => x.categoryId && from.has(x.categoryId)))
+              await updatePlan(p.fy, (cur) => ({ ...cur, incomes: cur.incomes.map(swap), recurring: cur.recurring.map(swap) }))
+          }
+          const next = await backend.update(docPath.household, householdDocSchema, (cur) => {
+            if (!cur) throw new Error('Household data not found')
+            return {
+              ...cur,
+              categories: cur.categories.map((c) => (from.has(c.id) ? { ...c, archived: true } : c)),
+              loans: cur.loans.map(swap),
+            }
           })
+          setData((d) => (d ? { ...d, household: next } : d))
+        }),
+
+      saveLoan: (input) =>
+        run(async () => {
+          let loan = input
+          // Make sure there's a category for repayments.
+          const hh = await backend.update(docPath.household, householdDocSchema, (cur) => {
+            if (!cur) throw new Error('Household data not found')
+            const categories = cur.categories.some((c) => c.id === MORTGAGE_CATEGORY.id) ? cur.categories : [...cur.categories, MORTGAGE_CATEGORY]
+            return { ...cur, categories }
+          })
+          loan = { ...loan, categoryId: loan.categoryId ?? MORTGAGE_CATEGORY.id }
+
+          if (loan.countRepayments && !loan.archived) {
+            const currentFy = fyOf(today, fyStartMonth)
+            const fyStart = fyRange(currentFy, fyStartMonth).start
+            const anchor = loan.repaymentStartDate ?? loan.balanceAsOf
+            const desired = {
+              name: `${loan.name} repayment`,
+              categoryId: loan.categoryId!,
+              amount: loan.repayment,
+              ownership:
+                loan.ownership.type === 'joint'
+                  ? ({ type: 'joint', split: { method: 'household-default' } } as const)
+                  : ({ type: 'personal', personId: loan.ownership.personId } as const),
+              paidBy: loan.paidBy ?? (loan.ownership.type === 'joint' ? JOINT_PAYER : loan.ownership.personId),
+              accountId: loan.accountId,
+            }
+            const plan = data.plans[currentFy]
+            const existing = plan?.recurring.find((r) => r.id === loan.repaymentSeriesId || (r.copiedFrom && r.copiedFrom === loan.repaymentSeriesId))
+            const firstFrom = (from: string) => repaymentDates(anchor, loan.repaymentFrequency, from > anchor ? from : anchor, addDays(from > anchor ? from : anchor, 40))[0]
+            const t = touch()
+            if (!existing) {
+              const id = newId()
+              const startDate = firstFrom(fyStart)
+              await updatePlan(currentFy, (p) => ({
+                ...p,
+                recurring: [...p.recurring, { ...desired, id, schedule: { frequency: loan.repaymentFrequency, startDate }, createdAt: t.now, createdBy: t.actor, updatedAt: t.now, updatedBy: t.actor } as RecurringItem],
+              }))
+              loan = { ...loan, repaymentSeriesId: id }
+            } else {
+              const scheduleChanged =
+                existing.amount !== loan.repayment ||
+                existing.schedule.frequency !== loan.repaymentFrequency ||
+                !repaymentDates(anchor, loan.repaymentFrequency, existing.schedule.startDate, existing.schedule.startDate).length
+              if (scheduleChanged) {
+                // New repayment from the next repayment date onwards; history stays as it was.
+                const from = firstFrom(today)
+                const id = newId()
+                await updatePlan(currentFy, (p) => {
+                  const ended = from <= existing.schedule.startDate
+                    ? { ...p, recurring: p.recurring.filter((r) => r.id !== existing.id) }
+                    : { ...p, recurring: p.recurring.map((r) => (r.id === existing.id ? { ...r, schedule: { ...r.schedule, endDate: addDays(from, -1) }, updatedAt: t.now, updatedBy: t.actor } : r)) }
+                  return {
+                    ...ended,
+                    recurring: [...ended.recurring, { ...desired, id, schedule: { frequency: loan.repaymentFrequency, startDate: from }, createdAt: t.now, createdBy: t.actor, updatedAt: t.now, updatedBy: t.actor } as RecurringItem],
+                  }
+                })
+                loan = { ...loan, repaymentSeriesId: id }
+              } else {
+                await updatePlan(currentFy, (p) => ({
+                  ...p,
+                  recurring: p.recurring.map((r) => (r.id === existing.id ? { ...r, ...desired, updatedAt: t.now, updatedBy: t.actor } : r)),
+                }))
+              }
+            }
+          }
+          const next = await backend.update(docPath.household, householdDocSchema, (cur) => ({ ...(cur ?? hh), loans: upsertById((cur ?? hh).loans, loan) }))
+          setData((d) => (d ? { ...d, household: next } : d))
         }),
 
       updateHousehold: (mutate) =>
