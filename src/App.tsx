@@ -1,0 +1,57 @@
+import { lazy, Suspense } from 'react'
+import { HashRouter, Navigate, Route, Routes } from 'react-router'
+import { AppShell } from './components/AppShell'
+import { Spinner } from './components/ui'
+import { ForcedPasswordChangePage, LoginPage, SetupPage } from './pages/AuthPages'
+import { BudgetProvider } from './state/budget'
+import { SessionProvider, useSession } from './state/session'
+
+// Pages (and Recharts) load only after unlock, keeping the login bundle small.
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })))
+const TransactionsPage = lazy(() => import('./pages/TransactionsPage').then((m) => ({ default: m.TransactionsPage })))
+const PlanPage = lazy(() => import('./pages/PlanPage').then((m) => ({ default: m.PlanPage })))
+const SharedPage = lazy(() => import('./pages/SharedPage').then((m) => ({ default: m.SharedPage })))
+const GoalsPage = lazy(() => import('./pages/GoalsPage').then((m) => ({ default: m.GoalsPage })))
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+
+function AppRoutes() {
+  const { session } = useSession()
+
+  if (session.status === 'locked') {
+    return (
+      <Routes>
+        <Route path="/setup" element={<SetupPage />} />
+        <Route path="*" element={<LoginPage />} />
+      </Routes>
+    )
+  }
+  if (session.mustChangePassword) return <ForcedPasswordChangePage />
+
+  return (
+    <BudgetProvider>
+      <AppShell>
+        <Suspense fallback={<Spinner label="Loading…" />}>
+          <Routes>
+            <Route path="/" element={<DashboardPage />} />
+            <Route path="/transactions" element={<TransactionsPage />} />
+            <Route path="/plan" element={<PlanPage />} />
+            <Route path="/shared" element={<SharedPage />} />
+            <Route path="/goals" element={<GoalsPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </AppShell>
+    </BudgetProvider>
+  )
+}
+
+export default function App() {
+  return (
+    <HashRouter>
+      <SessionProvider>
+        <AppRoutes />
+      </SessionProvider>
+    </HashRouter>
+  )
+}

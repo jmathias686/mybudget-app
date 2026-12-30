@@ -1,0 +1,214 @@
+# Data Model
+
+The model generalises the `Budgeting FY27.xlsx` workbook into records that support **two people**,
+**joint costs with splits**, **different pay cycles** and **projected vs actual** reporting.
+
+## Spreadsheet → model mapping
+
+| Spreadsheet | Model |
+|---|---|
+| *Income Calcs* (package, tax, HECS, Medicare → monthly pay) | `IncomeSource` per person with its own pay cycle (`schedule`) and net amount per pay; optional `gross` details for a future tax calculator |
+| *Rent Calcs* (fortnightly rent → 2 or 3 payments per month) | `RecurringItem` with `schedule.frequency = 'fortnightly'` – the recurrence engine counts real occurrences per month |
+| *Rent Calcs* cost-of-living ratio (target 30% of income) | `settings.housingTargetPct` + categories in the `Housing` group |
+| *Expenses* rows grouped Travel / Lifestyle / Utilities & Debt / Other | `Category` (with `group`) + `RecurringItem`, monthly grid = projection |
+| *Expenses* "Expensed Account" (one column per bank account) + per-account totals | `Account` (owned by a person or joint) referenced by items/transactions |
+| *Expenses* per-month cells that differ from the schedule | `RecurringItem.overrides["2026-11"]` |
+| *Budget* savings rows (Emergency Fund, Home & Property, Travel, Stock Investments, Spendable) | `Bucket` (`savings` / `investment` / `spending`) + `Allocation` lines in the FY plan |
+| *Budget* Net Balance / Asset Remaining / Distribution % | Derived in `projectMonth()` (`net`, `remaining`, `allocatedPct`) |
+| *Stock Investments* / *Shares* / *Items of Interest* | Roadmap (`Holding`, `WishlistItem`) |
+
+## Conventions
+
+* **Money** is stored as **integer cents** (`Cents`) – never floats. Formatting uses `Intl.NumberFormat('en-AU', { currency: 'AUD' })`.
+* **Dates** are ISO local dates `YYYY-MM-DD` (no time zone); months are `YYYY-MM`.
+* **Financial year**: `settings.fyStartMonth = 7` (Australian FY). `FY2027` = 1 Jul 2026 – 30 Jun 2027 (displayed "FY27").
+* **IDs**: `crypto.randomUUID()`.
+* Every record carries audit fields: `createdAt`, `createdBy`, `updatedAt`, `updatedBy` (person id).
+* Every document has a `schemaVersion` so it can be migrated on load.
+* Runtime validation: all decrypted documents are validated with **Zod** schemas in [`src/domain/schema.ts`](../src/domain/schema.ts) – the TypeScript types are inferred from these schemas (single source of truth).
+
+## Entity relationship
+
+```mermaid
+erDiagram
+    HOUSEHOLD ||--|{ PERSON : has
+    HOUSEHOLD ||--|{ ACCOUNT : has
+    HOUSEHOLD ||--|{ CATEGORY : has
+    HOUSEHOLD ||--|{ BUCKET : has
+    PERSON ||--o{ INCOME_SOURCE : earns
+    PLAN_FY ||--|{ INCOME_SOURCE : contains
+    PLAN_FY ||--|{ RECURRING_ITEM : contains
+    PLAN_FY ||--|{ ALLOCATION : contains
+    RECURRING_ITEM }o--|| CATEGORY : "categorised as"
+    RECURRING_ITEM }o--o| ACCOUNT : "paid from"
+    ALLOCATION }o--|| BUCKET : funds
+    LEDGER_MONTH ||--o{ TRANSACTION : contains
+    LEDGER_MONTH ||--o{ SETTLEMENT : contains
+    TRANSACTION }o--o| CATEGORY : "categorised as"
+    TRANSACTION }o--o| BUCKET : "saves into"
+    TRANSACTION }o--|| PERSON : "paid by"
+    TRANSACTION }o--o| RECURRING_ITEM : "actual of"
+    SETTLEMENT }o--|| PERSON : from
+    SETTLEMENT }o--|| PERSON : to
+```
+
+## Documents (files on the `data` branch)
+
+Each document is one encrypted file. Partitioning keeps files small and concurrent edits rare.
+
+| Path | Document | Contents |
+|---|---|---|
+| `keyring.json` | `Keyring` (**not** encrypted as a whole) | Key slots per user + DEK-encrypted secrets. See [security.md](./security.md) |
+| `household.enc.json` | `HouseholdDoc` | Settings, people, accounts, categories, buckets |
+| `plans/FY2027.enc.json` | `PlanDoc` | The FY budget: income sources, recurring items, allocations |
+| `ledger/2026-07.enc.json` | `LedgerDoc` | Actual transactions + settlements dated in that month |
+
+### Shared types
+
+```ts
+type Cents = number              // integer
+type ISODate = `${number}-${number}-${number}`
+type YearMonth = `${number}-${number}`
+
+type Frequency = 'once' | 'weekly' | 'fortnightly' | 'four-weekly'
+               | 'monthly' | 'quarterly' | 'half-yearly' | 'annually'
+
+interface Schedule {
+  frequency: Frequency
+  startDate: ISODate         // anchor: first occurrence (e.g. first pay day / first rent payment)
+  endDate?: ISODate
+}
+
+type SplitRule =
+  | { method: 'household-default' }                 // use settings.defaultSplit
+  | { method: 'equal' }
+  | { method: 'weights'; weights: Record<PersonId, number> }   // e.g. { alex: 60, sam: 40 }
+  | { method: 'fixed'; amounts: Record<PersonId, Cents> }
+  | { method: 'income-ratio' }                      // proportional to planned net income for the FY
+
+type Ownership =
+  | { type: 'personal'; personId: PersonId }
+  | { type: 'joint'; split: SplitRule }
+```
+
+### `HouseholdDoc`
+
+```ts
+interface HouseholdDoc {
+  schemaVersion: 1
+  settings: {
+    name: string
+    currency: 'AUD'
+    locale: 'en-AU'
+    fyStartMonth: number          // 7 = July
+    defaultSplit: SplitRule        // e.g. { method: 'equal' } or { method: 'income-ratio' }
+    housingTargetPct: number       // 30
+    autoLockMinutes: number        // 15
+  }
+  people:   Person[]    // { id, name, colour, slotId? }   slotId links a login (key slot) to the person
+  accounts: Account[]   // { id, name, institution?, kind: 'everyday'|'savings'|'credit'|'offset'|'investment'|'cash', ownership: {type:'personal',personId} | {type:'joint'}, archived }
+  categories: Category[]// { id, name, group, kind: 'expense'|'income', colour, archived }
+  buckets:  Bucket[]    // { id, name, kind: 'savings'|'investment'|'spending', ownership, target?, targetDate?, openingBalance, colour, archived }
+}
+```
+
+Default category groups (seeded from the spreadsheet): **Housing**, **Travel**, **Lifestyle**, **Utilities & Debt**, **Other**, **Income**.
+Default buckets: Emergency fund, Home & property, Travel, Investments (savings/investment) and Spendable (spending, per person).
+
+### `PlanDoc` (one per financial year)
+
+```ts
+interface PlanDoc {
+  schemaVersion: 1
+  fy: number                      // 2027 => FY27
+  incomes:    IncomeSource[]
+  recurring:  RecurringItem[]
+  allocations: Allocation[]
+}
+
+interface IncomeSource extends Audit {
+  id; personId; name                         // "Salary – Employer"
+  netAmount: Cents                            // per pay
+  schedule: Schedule                          // weekly / fortnightly / monthly … each person can differ
+  accountId?: string
+  categoryId?: string                         // Income › Salary
+  gross?: { annualPackage: Cents; superRatePct: number; includesSuper: boolean }  // for the roadmap tax calculator
+  overrides?: Record<YearMonth, Cents>        // e.g. bonus month
+  notes?: string
+}
+
+interface RecurringItem extends Audit {
+  id; name; categoryId
+  amount: Cents                               // per occurrence
+  schedule: Schedule
+  ownership: Ownership                        // personal or joint + split
+  accountId?: string
+  overrides?: Record<YearMonth, Cents>        // per-month value replaces the scheduled amount
+  notes?: string                              // "15th of each month"
+}
+
+interface Allocation extends Audit {          // "Savings" block of the Budget sheet
+  id; bucketId
+  amount: Cents
+  schedule: Schedule                          // usually monthly
+  ownership: Ownership
+  overrides?: Record<YearMonth, Cents>
+}
+```
+
+### `LedgerDoc` (one per calendar month)
+
+```ts
+interface LedgerDoc {
+  schemaVersion: 1
+  month: YearMonth
+  transactions: Transaction[]
+  settlements:  Settlement[]
+}
+
+interface Transaction extends Audit {
+  id
+  date: ISODate
+  type: 'expense' | 'income' | 'savings'
+  amount: Cents                               // always positive
+  description: string
+  categoryId?: string                         // expense / income
+  bucketId?: string                           // savings contributions
+  accountId?: string
+  paidBy: PersonId                            // who actually paid / received
+  ownership: Ownership                        // whose cost it is (personal or joint + split)
+  recurringId?: string                        // links an actual to its planned item
+  tags?: string[]
+  notes?: string
+}
+
+interface Settlement extends Audit {          // "settle up" between partners
+  id; date; from: PersonId; to: PersonId; amount: Cents; note?: string
+}
+```
+
+## Derived values (never stored)
+
+All in [`src/domain`](../src/domain) as pure functions with unit tests.
+
+| Function | Output |
+|---|---|
+| `occurrences(schedule, from, to)` | All dates a schedule fires in a range (handles 3-pay months, month-end clamping, end dates) |
+| `amountInMonth(line, month)` | `overrides[month] ?? occurrences × amount` |
+| `splitAmount(amount, ownership, ctx)` | `{ personId: cents }` – largest-remainder rounding so shares always sum to the total |
+| `projectMonth(plan, household, month, scope, ctx)` | Planned income (per person), expenses (per category / group / owner), allocations (per bucket); `netOf`, `remainingOf`, `allocatedPctOf` derive the Budget-sheet rows |
+| `actualMonth(transactions, household, month, scope, ctx)` | Same shape from transactions |
+| `jointBalances(transactions, settlements, ctx)` + `settleUp()` | Net position per person (`+` = is owed) and the transfers that settle it ("Sam owes Alex $X") |
+| `savingsRateOf`, `housingRatioOf`, `plannedSpendOf` | Dashboard KPIs |
+
+**Person scope**: every amount can be viewed for the *household*, a single *person* (their personal items + their share of joint items) or *joint only*.
+
+## Concurrency & merging
+
+Mutations are expressed as functions `(doc) => doc` (e.g. `upsert(transactions, tx)`).
+When a write hits a `sha` conflict the latest document is fetched and the **same mutation is re-applied**,
+so two people adding different transactions to the same month never lose data. Editing the *same* record at the same time is last-writer-wins.
+
+## Migrations
+
+`schemaVersion` is checked on load; `migrate*()` functions upgrade older documents in memory and they are re-saved on next write.

@@ -1,0 +1,128 @@
+# Frontend Design
+
+**Stack**: React 19 + TypeScript + Vite · React Router (`HashRouter`) · Recharts · Zod · hash-wasm (Argon2id) · Vitest.
+No UI framework – a small set of hand-rolled components on CSS custom properties (light/dark via `prefers-color-scheme`).
+
+## Principles
+
+1. **Fast capture** – adding an expense should take < 10 seconds on a phone (quick-add button on every screen).
+2. **Always know "whose money"** – every amount is tagged Personal (person colour) or Joint (split badge).
+3. **Plan vs actual everywhere** – each figure can be compared to the FY plan.
+4. **Spreadsheet familiarity** – the *Plan* screen keeps the 12-month grid you already use in Excel.
+5. **Private by default** – nothing renders until the vault is unlocked; idle auto-lock.
+
+## Site map
+
+```mermaid
+flowchart TD
+    Login["/login<br/>Username + password"] --> Dash
+    Setup["/setup<br/>First-run wizard"] --> Dash
+    Login -->|mustChangePassword| ChangePw["/change-password"]
+    Dash["/ Dashboard"] --- Tx["/transactions"]
+    Dash --- Plan["/plan<br/>FY budget grid"]
+    Dash --- Shared["/shared<br/>Joint costs & settle up"]
+    Dash --- Goals["/goals<br/>Savings buckets"]
+    Dash --- Settings["/settings<br/>Household · People · Accounts · Categories · Members · Token · Export"]
+```
+
+## Layout
+
+```
+Desktop (≥ 900px)                                   Mobile (< 900px)
+┌────────────┬───────────────────────────────────┐  ┌──────────────────────────┐
+│ MyBudget   │ FY27 ▾   Scope: [Household|Alex|  │  │ FY27 ▾   Household ▾   🔒 │
+│            │          Sam|Joint]     + Add  🔒  │  ├──────────────────────────┤
+│ ▣ Dashboard├───────────────────────────────────┤  │                          │
+│ ≡ Transact.│                                   │  │        page content      │
+│ ▦ Plan     │           page content            │  │                          │
+│ ⇄ Shared   │                                   │  │                    (+)   │
+│ ◎ Goals    │                                   │  ├──────────────────────────┤
+│ ⚙ Settings │                                   │  │ ▣   ≡   ▦   ⇄   ⚙        │
+└────────────┴───────────────────────────────────┘  └──────────────────────────┘
+```
+
+* **Top bar**: financial-year selector, **scope switcher** (Household / each person / Joint) that filters every screen, quick-add, lock.
+* **Colours**: each person has a colour (e.g. Alex = blue, Sam = orange); **Joint = teal**. Used on chips, chart series and row accents.
+
+## Screens
+
+### Login / Setup / Change password
+* Centered card; username + password; generic error; spinner during Argon2id (~1 s).
+* "Explore the demo" link loads fictional sample data in memory (nothing saved) – useful to preview the design.
+* Setup wizard (only when no keyring exists): **1. Connect GitHub token → 2. Household & you → 3. Partner (optional) → Create**.
+  Passphrase strength meter + policy (≥ 12 chars).
+
+### Dashboard
+KPI cards (selected month, with plan comparison):
+
+| Income | Spent | Saved | Savings rate | Housing cost | Joint balance |
+|---|---|---|---|---|---|
+| $ actual / plan | $ actual / plan (▲▼ %) | $ actual / plan | % of income | % of income vs 30% target | "Sam owes Alex $84.20" |
+
+Charts:
+
+| Chart | Type | Purpose |
+|---|---|---|
+| Projected vs actual | Composed bar + line (12 FY months) | Planned vs actual income & spending per month |
+| Spending by category | Donut (group → category drill-down) | Where the money goes for the period/scope |
+| Savings trajectory | Area (cumulative) | Projected vs actual cumulative savings over the FY |
+| Who pays | Stacked bar per month | Alex personal / Sam personal / Joint |
+| Budget allocation | Donut | Plan split of income: expenses, each savings bucket, spendable, unallocated (mirrors the *Budget* sheet) |
+| Upcoming | List | Next 14 days of bills and pay days from schedules |
+
+### Transactions
+* Filters: month, type, person/joint, category, account, text search.
+* Rows grouped by date: description, category chip, account, payer avatar, **Joint 50/50** badge, amount (red/green).
+* **Quick-add dialog** (also from the global + button): type (Expense / Income / Savings), amount, date (default today),
+  description, category, account, paid by, **Personal ▸ person | Joint ▸ split** (default = household split), optional link to a planned recurring item.
+
+### Plan (FY budget) – the spreadsheet view
+* **Income** table: person, source, pay cycle, net per pay, next pay date, months with 3 pays highlighted.
+* **Recurring expenses** grid grouped by category group: rows = items, columns = Jul…Jun + FY total, cells computed from
+  the schedule (months with an extra weekly/fortnightly payment are highlighted). Each row shows owner/split, frequency and account;
+  click a row to edit. *(Roadmap: click a cell to override a single month – the data model already supports `overrides`.)*
+* **Allocations** grid: savings/investment/spending buckets per month.
+* **Summary rows** (sticky footer) exactly like the *Budget* sheet: Net income · Total expenses · Net balance · Allocated · Remaining (red "LOSS" when negative) · Allocation %.
+* "Copy to next FY" action (roadmap).
+
+### Shared
+* Big balance card: who owes whom, with **Settle up** (records a `Settlement`).
+* Default split setting (Equal / Custom % / Income ratio) with preview of each person's income share.
+* Joint transactions list with each person's share.
+
+### Goals
+* Bucket cards: name, owner, progress bar (balance vs target), monthly plan, projected completion date.
+
+### Settings
+* Household (name, housing target, auto-lock minutes), People (name, colour). *(Roadmap: Accounts / Categories / Buckets CRUD – seeded defaults for now.)*
+* **Members & security**: change password, add member (temporary password), list of logins.
+* **GitHub token**: expiry date, rotate token.
+* **Export**: download decrypted JSON backup (warns it is plaintext).
+
+## Component inventory
+
+| Component | Notes |
+|---|---|
+| `AppShell` | Sidebar / bottom nav, top bar (FY, scope, add, lock) |
+| `Card`, `Stat`, `EmptyState` | Basic surfaces |
+| `Money` | `Intl` formatting, sign colouring, cents → dollars |
+| `PersonChip`, `OwnershipBadge` | Colour-coded owner/split |
+| `Modal` / `Drawer` | Quick-add & edit forms |
+| `TransactionForm`, `RecurringForm`, `IncomeForm` | Controlled forms with Zod validation |
+| `PlanGrid` | 12-month sticky-header grid |
+| Charts | Thin wrappers over Recharts with shared palette/tooltip/currency formatting |
+
+## State management
+
+* `SessionProvider` – `locked | unlocking | unlocked`, holds backend + current member, idle timer.
+* `BudgetProvider` – loaded `household`, `plan` (selected FY), `ledgers` (12 months); exposes mutations
+  (`saveTransaction`, `deleteTransaction`, `saveRecurring`, …) that update via the backend's conflict-safe `update(path, mutate)`.
+* Derived data via memoised selectors over pure domain functions.
+* UI preferences (scope, FY, theme) in `localStorage` – never financial data.
+
+## Accessibility & responsiveness
+
+* Semantic HTML, labelled inputs, focus-visible styles, keyboard-navigable modals, `aria-live` for save status.
+* Colour is never the only signal (icons/text on badges and variances).
+* Charts have table fallbacks (Plan grid) and accessible titles.
+* Mobile-first CSS grid; tables scroll horizontally with sticky first column.

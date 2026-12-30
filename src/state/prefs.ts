@@ -1,0 +1,25 @@
+import type { Scope } from '../domain/splits'
+
+/** Non-sensitive UI preferences only – never financial data or secrets. */
+interface Prefs {
+  lastUsername?: string
+  scope?: Scope
+}
+
+const KEY = 'mybudget:prefs'
+
+export function loadPrefs(): Prefs {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Prefs
+  } catch {
+    return {}
+  }
+}
+
+export function savePrefs(patch: Partial<Prefs>): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ ...loadPrefs(), ...patch }))
+  } catch {
+    // storage may be unavailable (private mode) – preferences are optional
+  }
+}

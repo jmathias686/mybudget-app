@@ -1,0 +1,124 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { NavLink, useLocation } from 'react-router'
+import { fyLabel, fyOf } from '../domain/dates'
+import type { Scope } from '../domain/splits'
+import { useBudget } from '../state/budget'
+import { useSession, useUnlocked } from '../state/session'
+import { TransactionForm } from './forms'
+import { Alert } from './ui'
+
+const NAV = [
+  { to: '/', label: 'Dashboard', icon: '▣', mobile: true },
+  { to: '/transactions', label: 'Transactions', icon: '≡', mobile: true },
+  { to: '/plan', label: 'Plan', icon: '▦', mobile: true },
+  { to: '/shared', label: 'Shared', icon: '⇄', mobile: true },
+  { to: '/goals', label: 'Goals', icon: '◎', mobile: false },
+  { to: '/settings', label: 'Settings', icon: '⚙', mobile: true },
+]
+
+const scopeKey = (s: Scope) => (s.kind === 'person' ? `person:${s.personId}` : s.kind)
+const parseScope = (v: string): Scope =>
+  v.startsWith('person:') ? { kind: 'person', personId: v.slice(7) } : { kind: v as 'household' | 'joint' }
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const { lock } = useSession()
+  const session = useUnlocked()
+  const b = useBudget()
+  const [adding, setAdding] = useState(false)
+  const { pathname } = useLocation()
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [pathname])
+  const currentFy = fyOf(b.today, b.household.settings.fyStartMonth)
+  const fyOptions = [currentFy - 1, currentFy, currentFy + 1]
+
+  return (
+    <div className="shell">
+      <aside className="sidebar" aria-label="Main navigation">
+        <div className="brand">
+          <img src="./favicon.svg" alt="" />
+          MyBudget
+        </div>
+        {NAV.map((n) => (
+          <NavLink key={n.to} to={n.to} end={n.to === '/'} className="nav-link">
+            <span className="nav-icon" aria-hidden>
+              {n.icon}
+            </span>
+            {n.label}
+          </NavLink>
+        ))}
+        <div style={{ flex: 1 }} />
+        <div className="muted small" style={{ padding: '0 12px' }}>
+          Signed in as <strong>{b.me?.name ?? session.username}</strong>
+          <br />
+          {b.household.settings.name}
+        </div>
+      </aside>
+
+      <div className="main">
+        {session.mode === 'demo' && (
+          <div className="demo-banner">Demo mode – fictional data, nothing is saved. Lock to exit.</div>
+        )}
+        <header className="topbar">
+          <select
+            className="input"
+            style={{ width: 'auto' }}
+            aria-label="Financial year"
+            value={b.fy}
+            onChange={(e) => b.setFy(Number(e.target.value))}
+          >
+            {fyOptions.map((y) => (
+              <option key={y} value={y}>
+                {fyLabel(y)}
+              </option>
+            ))}
+          </select>
+          <select
+            className="input"
+            style={{ width: 'auto' }}
+            aria-label="Show amounts for"
+            value={scopeKey(b.scope)}
+            onChange={(e) => b.setScope(parseScope(e.target.value))}
+          >
+            <option value="household">Household</option>
+            {b.household.people.map((p) => (
+              <option key={p.id} value={`person:${p.id}`}>
+                {p.name} (incl. share of joint)
+              </option>
+            ))}
+            <option value="joint">Joint only</option>
+          </select>
+          <span className="spacer" />
+          {b.saving && <span className="spinner" aria-label="Saving" />}
+          <button className="btn btn-primary" onClick={() => setAdding(true)}>
+            + Add
+          </button>
+          <button className="btn" onClick={() => lock('manual')} title="Lock (clears keys from memory)">
+            🔒<span className="hide-mobile">Lock</span>
+          </button>
+        </header>
+        <main className="content">
+          {b.error && !adding && (
+            <Alert>
+              {b.error}{' '}
+              <button className="btn btn-sm btn-ghost" onClick={b.clearError}>
+                Dismiss
+              </button>
+            </Alert>
+          )}
+          {children}
+        </main>
+      </div>
+
+      <nav className="bottom-nav" aria-label="Main navigation">
+        {NAV.filter((n) => n.mobile).map((n) => (
+          <NavLink key={n.to} to={n.to} end={n.to === '/'} className="nav-link">
+            <span aria-hidden>{n.icon}</span>
+            {n.label}
+          </NavLink>
+        ))}
+      </nav>
+      {adding && <TransactionForm onClose={() => setAdding(false)} />}
+    </div>
+  )
+}
