@@ -11,9 +11,10 @@ const NAV = [
   { to: '/', label: 'Dashboard', icon: '▣', mobile: true },
   { to: '/transactions', label: 'Transactions', icon: '≡', mobile: true },
   { to: '/plan', label: 'Plan', icon: '▦', mobile: true },
-  { to: '/shared', label: 'Shared', icon: '⇄', mobile: true },
+  { to: '/mortgage', label: 'Mortgage', icon: '⌂', mobile: true },
+  { to: '/shared', label: 'Shared', icon: '⇄', mobile: false },
   { to: '/goals', label: 'Goals', icon: '◎', mobile: false },
-  { to: '/settings', label: 'Settings', icon: '⚙', mobile: true },
+  { to: '/settings', label: 'Settings', icon: '⚙', mobile: false },
 ]
 
 const scopeKey = (s: Scope) => (s.kind === 'person' ? `person:${s.personId}` : s.kind)
@@ -25,6 +26,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const session = useUnlocked()
   const b = useBudget()
   const [adding, setAdding] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
   const { pathname } = useLocation()
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -112,11 +114,31 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <nav className="bottom-nav" aria-label="Main navigation">
         {NAV.filter((n) => n.mobile).map((n) => (
-          <NavLink key={n.to} to={n.to} end={n.to === '/'} className="nav-link">
+          <NavLink key={n.to} to={n.to} end={n.to === '/'} className="nav-link" onClick={() => setMoreOpen(false)}>
             <span aria-hidden>{n.icon}</span>
             {n.label}
           </NavLink>
         ))}
+        <button
+          className={`nav-link ${NAV.some((n) => !n.mobile && n.to === pathname) ? 'active' : ''}`}
+          aria-expanded={moreOpen}
+          onClick={() => setMoreOpen((o) => !o)}
+        >
+          <span aria-hidden>⋯</span>
+          More
+        </button>
+        {moreOpen && (
+          <div className="more-menu" role="menu">
+            {NAV.filter((n) => !n.mobile).map((n) => (
+              <NavLink key={n.to} to={n.to} className="nav-link" role="menuitem" onClick={() => setMoreOpen(false)}>
+                <span className="nav-icon" aria-hidden>
+                  {n.icon}
+                </span>
+                {n.label}
+              </NavLink>
+            ))}
+          </div>
+        )}
       </nav>
       {adding && <EntryForm onClose={() => setAdding(false)} />}
     </div>

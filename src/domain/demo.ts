@@ -104,7 +104,7 @@ export function buildDemoData(today = todayISO()): DemoData {
 
   const frozenEqual: Ownership = { type: 'joint', split: { method: 'weights', weights: { [ALEX]: 50, [SAM]: 50 } } }
   const recurring: RecurringItem[] = [
-    r('rec-rent', 'Rent', 'rent', 1_150_00, 'fortnightly', addDays(start, 0), frozenEqual, ALEX),
+    r('rec-rent', 'Home loan repayment', 'rent', 1_950_00, 'fortnightly', addDays(start, 0), frozenEqual, ALEX),
     r('rec-groceries', 'Groceries', 'groceries', 220_00, 'weekly', addDays(start, 4), joint),
     r('rec-power', 'Electricity', 'electricity', 390_00, 'quarterly', addDays(start, 20), joint),
     r('rec-internet', 'Internet', 'internet', 85_00, 'monthly', addDays(start, 20), joint),
@@ -219,6 +219,35 @@ export function buildDemoData(today = todayISO()): DemoData {
       settlements: settlements[month] ?? [],
     }
   }
+
+  // Accounts & cards per person, an offset account, and a mortgage using it.
+  household.accounts.push(
+    { id: 'a-cc-alex', name: 'Credit card – Alex', kind: 'credit', ownership: { type: 'personal', personId: ALEX }, archived: false },
+    { id: 'a-savings-sam', name: 'High-interest savings – Sam', kind: 'savings', ownership: { type: 'personal', personId: SAM }, balance: 8_400_00, balanceAsOf: start, archived: false },
+    { id: 'a-offset', name: 'Home loan offset', kind: 'offset', ownership: { type: 'joint' }, balance: 38_500_00, balanceAsOf: start, archived: false },
+  )
+  household.buckets = household.buckets.map((bk) =>
+    bk.id === 'b-emergency' || bk.id === 'b-home' ? { ...bk, accountId: 'a-offset' } : bk,
+  )
+  household.loans = [
+    {
+      id: 'loan-home',
+      name: 'Home loan',
+      lender: 'Demo Bank',
+      ownership: { type: 'joint' },
+      balance: 620_000_00,
+      balanceAsOf: start,
+      annualRatePct: 6.09,
+      repaymentType: 'principal-and-interest',
+      repayment: 1_950_00,
+      repaymentFrequency: 'fortnightly',
+      termEndDate: `${fy + 27}-06-30`,
+      propertyValue: 900_000_00,
+      offsetAccountIds: ['a-offset'],
+      repaymentSeriesId: 'rec-rent',
+      archived: false,
+    },
+  ]
 
   household.people[0].slotId = 'demo'
   return { household, plan, ledgers, meId: ALEX }

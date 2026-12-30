@@ -121,6 +121,7 @@ export function createHousehold(name: string, people: NewPerson[]): HouseholdDoc
       archived: false,
     })),
     buckets,
+    loans: [],
   }
 }
 

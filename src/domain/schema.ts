@@ -81,6 +81,9 @@ export const accountSchema = z.object({
   institution: z.string().optional(),
   kind: z.enum(ACCOUNT_KINDS),
   ownership: accountOwnershipSchema,
+  /** Last known balance (manual snapshot from your banking app). */
+  balance: cents.optional(),
+  balanceAsOf: isoDate.optional(),
   archived: z.boolean().default(false),
 })
 
@@ -103,6 +106,31 @@ export const bucketSchema = z.object({
   targetDate: isoDate.optional(),
   openingBalance: cents.default(0),
   colour: z.string(),
+  /** Account the goal's money is held in (e.g. a mortgage offset account). */
+  accountId: z.string().optional(),
+  archived: z.boolean().default(false),
+})
+
+export const LOAN_FREQUENCIES = ['weekly', 'fortnightly', 'monthly'] as const
+export const loanSchema = z.object({
+  id,
+  name: z.string().min(1),
+  lender: z.string().optional(),
+  ownership: accountOwnershipSchema,
+  /** Outstanding principal as at `balanceAsOf`. */
+  balance: cents.nonnegative(),
+  balanceAsOf: isoDate,
+  annualRatePct: z.number().min(0).max(30),
+  repaymentType: z.enum(['principal-and-interest', 'interest-only']),
+  repayment: cents.nonnegative(),
+  repaymentFrequency: z.enum(LOAN_FREQUENCIES),
+  /** Scheduled end of the loan term (used for "keep the term, pay less"). */
+  termEndDate: isoDate.optional(),
+  propertyValue: cents.optional(),
+  /** Accounts whose balances offset this loan's interest. */
+  offsetAccountIds: z.array(z.string()).default([]),
+  /** Regular-expense series in the plan that represents the repayments. */
+  repaymentSeriesId: z.string().optional(),
   archived: z.boolean().default(false),
 })
 
@@ -123,6 +151,7 @@ export const householdDocSchema = z.object({
   accounts: z.array(accountSchema),
   categories: z.array(categorySchema),
   buckets: z.array(bucketSchema),
+  loans: z.array(loanSchema).default([]),
 })
 
 // ---------- Plan (per financial year) ----------
@@ -233,6 +262,8 @@ export type Person = z.infer<typeof personSchema>
 export type Account = z.infer<typeof accountSchema>
 export type Category = z.infer<typeof categorySchema>
 export type Bucket = z.infer<typeof bucketSchema>
+export type Loan = z.infer<typeof loanSchema>
+export type LoanFrequency = (typeof LOAN_FREQUENCIES)[number]
 export type Settings = z.infer<typeof settingsSchema>
 export type HouseholdDoc = z.infer<typeof householdDocSchema>
 export type IncomeSource = z.infer<typeof incomeSourceSchema>

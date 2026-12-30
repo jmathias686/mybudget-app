@@ -12,6 +12,7 @@ const TransactionsPage = lazy(() => import('./pages/TransactionsPage').then((m) 
 const PlanPage = lazy(() => import('./pages/PlanPage').then((m) => ({ default: m.PlanPage })))
 const SharedPage = lazy(() => import('./pages/SharedPage').then((m) => ({ default: m.SharedPage })))
 const GoalsPage = lazy(() => import('./pages/GoalsPage').then((m) => ({ default: m.GoalsPage })))
+const MortgagePage = lazy(() => import('./pages/MortgagePage').then((m) => ({ default: m.MortgagePage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 
 function AppRoutes() {
@@ -37,6 +38,7 @@ function AppRoutes() {
             <Route path="/plan" element={<PlanPage />} />
             <Route path="/shared" element={<SharedPage />} />
             <Route path="/goals" element={<GoalsPage />} />
+            <Route path="/mortgage" element={<MortgagePage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

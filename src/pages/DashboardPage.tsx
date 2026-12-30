@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { DonutChart, ProjectedVsActualChart, SavingsTrajectoryChart, WhoPaysChart, type Slice } from '../components/charts'
+import { MortgageWidget } from '../components/MortgageWidget'
 import { OccurrenceDialog } from '../components/OccurrenceDialog'
 import { PlanRollover } from '../components/PlanRollover'
 import { Card, EmptyState, Money, PersonChip, Segmented, Stat } from '../components/ui'
@@ -138,6 +139,8 @@ export function DashboardPage() {
           }
         />
       </div>
+
+      <MortgageWidget />
 
       <Card title="Projected vs actual" actions={<span className="muted small">Bars = actual · dashed = plan</span>}>
         <ProjectedVsActualChart rows={rows} currentMonth={lastActualMonth} />

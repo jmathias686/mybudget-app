@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { AccountsManager } from '../components/AccountForm'
 import { Alert, Card, Field, PersonChip, Spinner } from '../components/ui'
 import { repoConfig } from '../config'
 import { checkPassword } from '../crypto/passwordPolicy'
@@ -245,6 +246,7 @@ export function SettingsPage() {
         <h1>Settings</h1>
       </div>
       <HouseholdSettings />
+      <AccountsManager />
 
       <Card title="Members & security">
         {demo ? (

@@ -14,7 +14,10 @@
 - [x] Phone layouts for Plan (month view) and Transactions
 - [x] Start a new FY plan from the previous one
 - [ ] Month cell overrides in the Plan grid (click to edit)
-- [ ] Accounts / categories / buckets CRUD in Settings
+- [x] Accounts & cards per person, user-defined goals held in accounts
+- [x] Mortgage tab: offset, principal/interest, payoff, lower-repayment tip, what-ifs; dashboard widget
+- [ ] Categories CRUD in Settings
+- [ ] Mortgage: rate history, fixed/variable splits, redraw
 - [ ] PWA: installable on phone home screen, offline read-only cache (encrypted)
 
 ## Phase 2 – Insights

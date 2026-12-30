@@ -100,10 +100,19 @@ incomes, regular expenses and savings with the month's amount (tap to edit the s
 * Joint transactions list with each person's share.
 
 ### Goals
-* Bucket cards: name, owner, progress bar (balance vs target), monthly plan, projected completion date.
+* Create/edit/archive goals: type (savings / investment / spending budget), owner, **held in account** (e.g. offset), target, date, colour.
+* Cards show progress, monthly plan, projected completion, and the interest a goal saves when held in an offset.
+
+### Mortgage
+* Per loan: balance (estimated since last update), offset, net debt & LVR, this month's interest vs principal, interest saved by the
+  offset, payoff date and time saved; tip showing the lower repayment that still finishes on time.
+* Charts: balance projection (with vs without offset, offset area) and interest vs principal per year.
+* Offset accounts and the goals held in them; **What if** (extra repayment, extra offset savings, rate) vs current.
+* Dashboard widget: net debt, interest this month, offset savings, debt-free date.
 
 ### Settings
-* Household (name, housing target, auto-lock minutes), People (name, colour). *(Roadmap: Accounts / Categories / Buckets CRUD – seeded defaults for now.)*
+* Household (name, housing target, auto-lock minutes), People (name, colour).
+* **Accounts & cards**: any number per person or joint (everyday, savings, credit card, offset, investment, cash) with optional balance snapshot.
 * **Members & security**: change password, add member (temporary password), list of logins.
 * **GitHub token**: expiry date, rotate token.
 * **Export**: download decrypted JSON backup (warns it is plaintext).

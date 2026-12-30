@@ -18,6 +18,7 @@ import {
 import { JOINT_COLOUR } from '../domain/defaults'
 import { monthLabel } from '../domain/dates'
 import { formatMoney, formatMoneyShort, formatPct } from '../domain/money'
+import { yearlyBreakdown, type SimResult } from '../domain/mortgage'
 import { JOINT_KEY, plannedSpendOf, type FyMonthRow } from '../domain/projections'
 import type { Person, YearMonth } from '../domain/schema'
 import { EmptyState } from './ui'
@@ -157,6 +158,61 @@ export function WhoPaysChart({ rows, people, currentMonth }: { rows: FyMonthRow[
             <Bar key={p.id} dataKey={p.name} stackId="a" fill={p.colour} />
           ))}
           <Bar dataKey="Joint" stackId="a" fill={JOINT_COLOUR} radius={[4, 4, 0, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+/** Loan balance by year with and without the offset, plus the offset balance. */
+export function MortgageProjectionChart({ withOffset, withoutOffset, periodsPerYear, startYear }: {
+  withOffset: SimResult
+  withoutOffset: SimResult
+  periodsPerYear: number
+  startYear: number
+}) {
+  const a = yearlyBreakdown(withOffset, periodsPerYear)
+  const b = yearlyBreakdown(withoutOffset, periodsPerYear)
+  const data = Array.from({ length: Math.max(a.length, b.length) }, (_, i) => ({
+    label: String(startYear + i + 1),
+    'Balance with offset': a[i]?.balance ?? 0,
+    'Balance without offset': b[i]?.balance ?? 0,
+    Offset: a[i]?.offset ?? null,
+  }))
+  return (
+    <div className="chart-box" role="img" aria-label="Projected loan balance with and without offset">
+      <ResponsiveContainer>
+        <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+          <XAxis dataKey="label" tick={axis} minTickGap={16} />
+          <YAxis tickFormatter={formatMoneyShort} tick={axis} width={60} />
+          <Tooltip {...tooltipStyle} />
+          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <Area type="monotone" dataKey="Offset" stroke="#10b981" fill="#10b981" fillOpacity={0.15} />
+          <Line type="monotone" dataKey="Balance without offset" stroke="#94a3b8" strokeDasharray="6 4" dot={false} strokeWidth={2} />
+          <Line type="monotone" dataKey="Balance with offset" stroke="#6366f1" dot={false} strokeWidth={2.5} />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+/** Interest vs principal paid each year. */
+export function InterestPrincipalChart({ sim, periodsPerYear, startYear }: { sim: SimResult; periodsPerYear: number; startYear: number }) {
+  const data = yearlyBreakdown(sim, periodsPerYear)
+    .slice(0, 30)
+    .map((y) => ({ label: String(startYear + y.year), Interest: y.interest, Principal: y.principal }))
+  return (
+    <div className="chart-box" role="img" aria-label="Interest and principal paid per year">
+      <ResponsiveContainer>
+        <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+          <XAxis dataKey="label" tick={axis} minTickGap={16} />
+          <YAxis tickFormatter={formatMoneyShort} tick={axis} width={56} />
+          <Tooltip {...tooltipStyle} />
+          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <Bar dataKey="Principal" stackId="a" fill="#6366f1" />
+          <Bar dataKey="Interest" stackId="a" fill="#f97316" radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
     </div>

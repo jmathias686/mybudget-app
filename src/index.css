@@ -809,6 +809,47 @@ table.table {
     font-size: 1.25rem;
   }
 }
+.more-menu {
+  position: fixed;
+  right: 8px;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 20%);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+}
+.bottom-nav .more-menu .nav-link {
+  flex-direction: row;
+  font-size: 0.95rem;
+  gap: 10px;
+  padding: 10px 12px;
+}
+.bottom-nav button.nav-link {
+  background: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.mortgage-mini {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+.colour-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+.colour-swatch[aria-pressed='true'] {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--surface) inset;
+}
 @keyframes spin {
   to {
     transform: rotate(360deg);

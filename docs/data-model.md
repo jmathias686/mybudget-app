@@ -106,10 +106,35 @@ interface HouseholdDoc {
     autoLockMinutes: number        // 15
   }
   people:   Person[]    // { id, name, colour, slotId? }   slotId links a login (key slot) to the person
-  accounts: Account[]   // { id, name, institution?, kind: 'everyday'|'savings'|'credit'|'offset'|'investment'|'cash', ownership: {type:'personal',personId} | {type:'joint'}, archived }
+  accounts: Account[]   // { id, name, institution?, kind: 'everyday'|'savings'|'credit'|'offset'|'investment'|'cash', ownership: {type:'personal',personId} | {type:'joint'}, balance?, balanceAsOf?, archived }
   categories: Category[]// { id, name, group, kind: 'expense'|'income', colour, archived }
-  buckets:  Bucket[]    // { id, name, kind: 'savings'|'investment'|'spending', ownership, target?, targetDate?, openingBalance, colour, archived }
+  buckets:  Bucket[]    // { id, name, kind: 'savings'|'investment'|'spending', ownership, target?, targetDate?, openingBalance, colour, accountId? (where it's held), archived }
+  loans:    Loan[]
 }
+
+interface Loan {
+  id; name; lender?; ownership                // personal or joint
+  balance: Cents; balanceAsOf: ISODate        // principal owed at the last update
+  annualRatePct: number
+  repaymentType: 'principal-and-interest' | 'interest-only'
+  repayment: Cents; repaymentFrequency: 'weekly' | 'fortnightly' | 'monthly'
+  termEndDate?: ISODate; propertyValue?: Cents
+  offsetAccountIds: string[]                  // accounts whose balances reduce interest
+  repaymentSeriesId?: string                  // the regular expense in the plan for repayments
+  archived: boolean
+}
+```
+
+### Mortgages & offset
+
+* **Offset balance** = the offset account's last balance snapshot + savings into goals *held in* that account since the snapshot
+  (goals choose their account). Update the snapshot from your banking app any time.
+* **Interest** accrues on `max(0, balance − offset)` each repayment period (see [`mortgage.ts`](../src/domain/mortgage.ts)).
+  The loan balance is rolled forward from its last update assuming scheduled repayments.
+* The Mortgage page compares the loan **with vs without the offset** (interest saved, years saved), shows the **repayment that
+  would still finish by the term end** thanks to the offset, and runs what-ifs (extra repayments, extra offset savings, rate).
+
+```ts
 ```
 
 Default category groups (seeded from the spreadsheet): **Housing**, **Travel**, **Lifestyle**, **Utilities & Debt**, **Other**, **Income**.
