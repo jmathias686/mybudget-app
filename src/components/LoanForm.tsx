@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { todayISO } from '../domain/dates'
+import { fyOf, fyRange, todayISO } from '../domain/dates'
 import { formatMoney, parseMoney } from '../domain/money'
 import { PERIODS_PER_YEAR, periodsBetween, requiredRepayment } from '../domain/mortgage'
 import { newId, upsertById } from '../domain/records'
@@ -29,6 +29,8 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
   const [propertyValue, setPropertyValue] = useState(toInput(existing?.propertyValue))
   const [offsetIds, setOffsetIds] = useState<string[]>(existing?.offsetAccountIds ?? [])
   const [countRepayments, setCountRepayments] = useState(existing?.countRepayments ?? true)
+  const fyStart = fyRange(fyOf(b.today, household.settings.fyStartMonth), household.settings.fyStartMonth).start
+  const [countFrom, setCountFrom] = useState(existing?.countRepaymentsFrom ?? fyStart)
   const [repaymentDate, setRepaymentDate] = useState(existing?.repaymentStartDate ?? todayISO())
   const [chargeDay, setChargeDay] = useState(existing?.interestChargeDay ? String(existing.interestChargeDay) : '')
   const [accountId, setAccountId] = useState(existing?.accountId ?? '')
@@ -81,6 +83,7 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
       accountId: accountId || undefined,
       paidBy,
       countRepayments,
+      countRepaymentsFrom: countFrom || undefined,
       archived: existing?.archived ?? false,
     }
     if (await b.saveLoan(loan)) onClose()
@@ -198,7 +201,7 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
       </Field>
 
       <div className="form-grid">
-        <Field label="A repayment date" hint="Your next (or any recent) repayment – anchors the schedule">
+        <Field label="Any repayment date" hint="A recent or upcoming repayment – sets which days repayments fall on">
           <input className="input" type="date" value={repaymentDate} onChange={(e) => setRepaymentDate(e.target.value)} />
         </Field>
         <Field label="Interest charged on day (optional)" hint="Day of month the bank debits interest; blank = with each repayment">
@@ -224,6 +227,11 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
         <input type="checkbox" checked={countRepayments} onChange={(e) => setCountRepayments(e.target.checked)} /> Count repayments as an
         expense (keeps a “{name || 'Loan'} repayment” regular expense in the plan in sync)
       </label>
+      {countRepayments && (
+        <Field label="Count repayments as expenses from" hint="Start of the financial year, or the settlement date if the loan started later">
+          <input className="input" type="date" value={countFrom} onChange={(e) => setCountFrom(e.target.value)} />
+        </Field>
+      )}
       {(error || b.error) && <Alert>{error ?? b.error}</Alert>}
     </Modal>
   )

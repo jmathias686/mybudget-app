@@ -17,9 +17,6 @@ export function useLoanView(loan: Loan, whatIf?: WhatIf) {
     const goals = household.buckets
       .filter((g) => g.accountId && loan.offsetAccountIds.includes(g.accountId) && !g.archived)
       .map((g) => ({ goal: g, balance: goalBalance(g, actuals) }))
-    const id = loan.repaymentSeriesId
-    // Repayments are counted as expenses when the selected FY plan has the loan's repayment series (or its carried-over copy).
-    const repaymentsCounted = !!id && plan.recurring.some((r) => r.id === id || r.copiedFrom === id)
-    return { offsets, offset, offsetPerMonth, goals, repaymentsCounted, status: loanStatus(loan, offset, offsetPerMonth, today, whatIf) }
+    return { offsets, offset, offsetPerMonth, goals, status: loanStatus(loan, offset, offsetPerMonth, today, whatIf) }
   }, [loan, whatIf, household, allActuals, actuals, today, plan, months])
 }

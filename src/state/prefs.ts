@@ -6,6 +6,7 @@ interface Prefs {
   scope?: Scope
   /** Transactions page: include recurring occurrences (default: one-off entries only). */
   includeRecurring?: boolean
+  transactionsView?: 'list' | 'calendar'
 }
 
 const KEY = 'mybudget:prefs'

@@ -5,6 +5,7 @@ import { InterestPrincipalChart, MortgageProjectionChart } from '../components/c
 import { bucketIcon } from '../components/icons'
 import { MoneyInput } from '../components/inputs'
 import { LoanBalanceForm, LoanForm } from '../components/LoanForm'
+import { LoanRepaymentCheck } from '../components/LoanRepaymentCheck'
 import { useLoanView } from '../components/loanView'
 import { Alert, Card, EmptyState, Field, Money, Stat } from '../components/ui'
 import { formatDate } from '../domain/dates'
@@ -50,18 +51,6 @@ function LoanPanel({ loan }: { loan: Loan }) {
 
   return (
     <>
-      {!view.repaymentsCounted && loan.countRepayments && (
-        <Alert kind="warn">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <span>
-              {loan.name} repayments aren’t in this financial year’s plan, so they aren’t counted as expenses.
-            </span>
-            <button className="btn btn-sm btn-primary" disabled={b.saving} onClick={() => b.saveLoan(loan)}>
-              Add repayments to the plan
-            </button>
-          </div>
-        </Alert>
-      )}
       <Card
         title={
           <span className="row">
@@ -326,6 +315,7 @@ export function MortgagePage() {
           + Add loan
         </button>
       </div>
+      <LoanRepaymentCheck />
       {loans.length === 0 ? (
         <Card>
           <EmptyState title="No loans yet">

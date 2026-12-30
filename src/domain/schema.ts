@@ -141,6 +141,8 @@ export const loanSchema = z.object({
   categoryId: z.string().optional(),
   /** Count repayments as expenses automatically when no plan series is linked (default true). */
   countRepayments: z.boolean().default(true),
+  /** Repayments count as expenses from this date (e.g. settlement date); defaults to the start of each FY. */
+  countRepaymentsFrom: isoDate.optional(),
   /** Day of month the bank debits interest (if different to repayment days). */
   interestChargeDay: z.number().int().min(1).max(31).optional(),
   archived: z.boolean().default(false),

@@ -4,6 +4,7 @@ import { DonutChart, ProjectedVsActualChart, SavingsTrajectoryChart, WhoPaysChar
 import { AccountsWidget, SavingsWidget } from '../components/AccountsWidget'
 import { BudgetsWidget, SafeToSpendStat } from '../components/Budgets'
 import { ForecastWarnings } from '../components/Forecast'
+import { LoanRepaymentCheck } from '../components/LoanRepaymentCheck'
 import { MortgageWidget } from '../components/MortgageWidget'
 import { OccurrenceDialog } from '../components/OccurrenceDialog'
 import { PlanRollover } from '../components/PlanRollover'
@@ -102,6 +103,7 @@ export function DashboardPage() {
 
       <PlanRollover />
 
+      <LoanRepaymentCheck />
       <ForecastWarnings />
       <div className="grid grid-kpi">
         <SafeToSpendStat />

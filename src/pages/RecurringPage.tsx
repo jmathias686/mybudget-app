@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { EntryForm } from '../components/EntryForm'
 import { bucketIcon, categoryIcon } from '../components/icons'
 import { MoneyInput } from '../components/inputs'
+import { LoanRepaymentCheck } from '../components/LoanRepaymentCheck'
 import { PlanRollover } from '../components/PlanRollover'
 import { SeriesDetail } from '../components/SeriesDetail'
 import { Card, EmptyState, Money, Segmented, Stat } from '../components/ui'
@@ -196,6 +197,7 @@ export function RecurringPage() {
         </button>
       </div>
       <PlanRollover />
+      <LoanRepaymentCheck />
 
       <div className="grid grid-kpi">
         <Stat label="Income" value={<Money cents={income} />} sub={`per month · ${formatMoney(income * 12, { cents: false })}/yr`} />

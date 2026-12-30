@@ -26,6 +26,8 @@
 - [x] Household switch to turn off split % / who-owes-whom
 - [x] Insights: trends, month vs month, end-of-FY projection, net worth snapshots
 - [x] Category budgets with alerts, safe to spend, cash-flow forecast with low-balance warnings
+- [x] Transactions calendar view (month grid with one-off and recurring entries)
+- [x] Loan repayments counted from FY start (or a chosen date) with a one-click fix for loans set up mid-year
 - [ ] Mortgage: rate history, fixed/variable splits, redraw
 - [ ] PWA: installable on phone home screen, offline read-only cache (encrypted)
 

@@ -121,9 +121,16 @@ interface Loan {
   termEndDate?: ISODate; propertyValue?: Cents
   offsetAccountIds: string[]                  // accounts whose balances reduce interest
   repaymentSeriesId?: string                  // the regular expense in the plan for repayments
+  countRepaymentsFrom?: ISODate               // count repayments as expenses from this date (default: FY start)
   archived: boolean
 }
 ```
+
+* Repayments are a `recurring` series (category *Mortgage*) linked by `repaymentSeriesId`; schedule changes add a linked series
+  from the next repayment date (`copiedFrom` = chain root). Saving a loan fills any gap so the chain covers the period from
+  max(FY start, `countRepaymentsFrom`): a linked series built from the loan (repayment amount, frequency, payer, account) runs from
+  the first repayment on or after that date to the day before the earliest existing part. `repaymentGaps()` detects loans whose
+  repayments start late or sit in the wrong category.
 
 ### Recurring series, budgets & snapshots
 

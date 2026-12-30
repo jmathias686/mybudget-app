@@ -837,6 +837,9 @@ table.table {
   background: none;
   border: 0;
   font: inherit;
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--text);
   cursor: pointer;
 }
 .mortgage-mini {
@@ -895,6 +898,132 @@ table.table {
   grid-template-columns: minmax(0, 1fr) 100px;
   align-items: center;
   gap: 8px;
+}
+.calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.cal-weekday {
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  padding-bottom: 4px;
+}
+.cal-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  min-height: 104px;
+  min-width: 0;
+  padding: 4px 5px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+.cal-cell:hover {
+  background: var(--surface-2);
+}
+.cal-cell.is-blank {
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+.cal-cell.is-future {
+  background: color-mix(in srgb, var(--surface-2) 50%, var(--surface));
+}
+.cal-cell.is-today {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.cal-cell.is-selected {
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+}
+.cal-day {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.cal-items {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.cal-item {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 4px;
+  padding: 0 3px;
+}
+.cal-item.tone-in {
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+}
+.cal-item.tone-out {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+.cal-item.tone-save {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+.cal-item.tone-move {
+  background: var(--surface-2);
+}
+.cal-item.is-upcoming {
+  opacity: 0.6;
+}
+.cal-more {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+.cal-totals {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  .cal-grid {
+    gap: 2px;
+  }
+  .cal-cell {
+    min-height: 62px;
+    padding: 3px;
+  }
+  .cal-items {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .cal-item {
+    padding: 0;
+    background: none !important;
+  }
+  .cal-amt,
+  .cal-more {
+    display: none;
+  }
+  .cal-totals {
+    font-size: 0.62rem;
+  }
 }
 @keyframes spin {
   to {
