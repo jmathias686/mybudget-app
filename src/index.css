@@ -855,6 +855,47 @@ table.table {
   border-color: var(--text);
   box-shadow: 0 0 0 2px var(--surface) inset;
 }
+.plan-row.is-ended {
+  opacity: 0.6;
+}
+.confirm-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.chip.neg {
+  color: var(--danger);
+}
+.chip.pos {
+  color: var(--success);
+}
+.budget-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 6px 0;
+}
+.budget-row .progress {
+  grid-column: 1 / -1;
+}
+.trend-table td,
+.trend-table th {
+  white-space: nowrap;
+}
+.budget-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px 16px;
+}
+.budget-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px;
+  align-items: center;
+  gap: 8px;
+}
 @keyframes spin {
   to {
     transform: rotate(360deg);

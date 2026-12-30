@@ -6,6 +6,8 @@ export interface SplitContext {
   defaultSplit: SplitRule
   /** Planned net income per person for the FY – used by the `income-ratio` rule. */
   incomeWeights: Record<string, number>
+  /** false = pooled money: person views show personal items only and nobody owes anybody. Default true. */
+  splitsEnabled?: boolean
 }
 
 export type Scope = { kind: 'household' } | { kind: 'person'; personId: string } | { kind: 'joint' }
@@ -100,12 +102,14 @@ export function scopedAmount(amount: Cents, ownership: Ownership, scope: Scope, 
       return ownership.type === 'joint' ? amount : 0
     case 'person':
       if (ownership.type === 'personal') return ownership.personId === scope.personId ? amount : 0
+      if (ctx.splitsEnabled === false) return 0
       return splitAmount(amount, ownership, ctx)[scope.personId] ?? 0
   }
 }
 
 /** Human readable split, e.g. "50/50", "60/40", "Income ratio (55/45)". */
 export function describeSplit(rule: SplitRule, people: Person[], ctx: SplitContext): string {
+  if (ctx.splitsEnabled === false) return 'Shared'
   const pct = (weights: Record<string, number>) => {
     const parts = allocateCents(10_000, weights, ctx.personIds)
     return people.map((p) => Math.round((parts[p.id] ?? 0) / 100)).join('/')

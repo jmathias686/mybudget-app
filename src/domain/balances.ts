@@ -11,6 +11,7 @@ export function jointBalances(
   ctx: SplitContext,
 ): Record<string, Cents> {
   const bal: Record<string, Cents> = Object.fromEntries(ctx.personIds.map((id) => [id, 0]))
+  if (ctx.splitsEnabled === false) return bal
   for (const t of transactions) {
     // Paid from joint money: nobody fronted anything for anyone else.
     if (t.paidBy === JOINT_PAYER || t.type === 'transfer') continue

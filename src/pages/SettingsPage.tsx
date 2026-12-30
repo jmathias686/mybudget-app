@@ -19,6 +19,7 @@ function HouseholdSettings() {
   const [name, setName] = useState(s.name)
   const [housing, setHousing] = useState(String(s.housingTargetPct))
   const [autoLock, setAutoLock] = useState(String(s.autoLockMinutes))
+  const [trackSplits, setTrackSplits] = useState(s.trackSplits !== false)
   const [people, setPeople] = useState(b.household.people.map((p) => ({ id: p.id, name: p.name, colour: p.colour })))
   const [saved, setSaved] = useState(false)
 
@@ -32,6 +33,7 @@ function HouseholdSettings() {
         name: name.trim() || h.settings.name,
         housingTargetPct: Math.min(100, Math.max(0, Number(housing) || 30)),
         autoLockMinutes: Math.min(240, Math.max(1, Math.round(Number(autoLock) || 15))),
+        trackSplits,
       },
       people: h.people.map((p) => {
         const edit = people.find((x) => x.id === p.id)
@@ -55,6 +57,13 @@ function HouseholdSettings() {
             <input className="input" inputMode="numeric" value={autoLock} onChange={(e) => setAutoLock(e.target.value)} />
           </Field>
         </div>
+        <label className="row small">
+          <input type="checkbox" checked={trackSplits} onChange={(e) => setTrackSplits(e.target.checked)} />
+          <span>
+            <strong>Track split % and who owes whom</strong> – turn off if you pool your money. Shared costs are then simply “Shared”, and
+            the Shared tab, settle-up and joint balance are hidden. Nothing is deleted; turn it back on any time.
+          </span>
+        </label>
         <h3>People</h3>
         {people.map((p, i) => (
           <div key={p.id} className="row">

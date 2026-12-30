@@ -19,7 +19,7 @@ import { bucketIcon, categoryIcon } from './icons'
 import { ChoiceGroup, MoneyInput, PayerPicker, SplitSelect } from './inputs'
 import { Alert, Field, Modal } from './ui'
 
-type Repeat = Frequency | 'none'
+export type Repeat = Frequency | 'none'
 
 const MODES: Array<{ value: TransactionType; icon: string; label: string; hint: string }> = [
   { value: 'expense', icon: '💸', label: 'Expense', hint: 'Money spent' },
@@ -31,7 +31,15 @@ const MODES: Array<{ value: TransactionType; icon: string; label: string; hint: 
 /**
  * Add or edit a one-off entry, or (with "Repeats") create a scheduled series whose occurrences are assumed to happen.
  */
-export function EntryForm({ existing, onClose }: { existing?: Transaction; onClose: () => void }) {
+export function EntryForm({
+  existing,
+  onClose,
+  defaultRepeat = 'none',
+}: {
+  existing?: Transaction
+  onClose: () => void
+  defaultRepeat?: Repeat
+}) {
   const b = useBudget()
   const { household, me } = b
   const people = household.people
@@ -59,7 +67,7 @@ export function EntryForm({ existing, onClose }: { existing?: Transaction; onClo
   const [split, setSplit] = useState<SplitRule>(
     existing?.ownership.type === 'joint' ? existing.ownership.split : { method: 'household-default' },
   )
-  const [repeat, setRepeat] = useState<Repeat>('none')
+  const [repeat, setRepeat] = useState<Repeat>(defaultRepeat)
   const [endDate, setEndDate] = useState('')
   const [notes, setNotes] = useState(existing?.notes ?? '')
   const [showMore, setShowMore] = useState(!!existing?.notes)
@@ -98,7 +106,7 @@ export function EntryForm({ existing, onClose }: { existing?: Transaction; onClo
 
   const summary = (() => {
     if (!cents || cents <= 0) return null
-    if (mode === 'expense' && forWhom === 'joint') {
+    if (mode === 'expense' && forWhom === 'joint' && b.splitsOn) {
       const shares = splitAmount(cents, ownership, b.ctx)
       return `Shared ${describeSplit(split, people, b.ctx)}: ${people.map((p) => `${p.name} ${formatMoney(shares[p.id] ?? 0)}`).join(', ')}`
     }
@@ -170,7 +178,7 @@ export function EntryForm({ existing, onClose }: { existing?: Transaction; onClo
   }
 
   return (
-    <Modal title={existing ? 'Edit entry' : 'Add'} onClose={onClose}>
+    <Modal title={existing ? 'Edit entry' : defaultRepeat !== 'none' ? 'New recurring item' : 'Add'} onClose={onClose}>
       <form className="stack" onSubmit={submit}>
         <div className="mode-tiles" role="group" aria-label="Type">
           {MODES.map((m) => (
@@ -218,7 +226,7 @@ export function EntryForm({ existing, onClose }: { existing?: Transaction; onClo
               onChange={setForWhom}
               options={[...people.map((p) => ({ value: p.id, label: p.name })), { value: 'joint', label: '👫 Shared' }]}
             />
-            {forWhom === 'joint' && <SplitSelect value={split} onChange={setSplit} people={people} />}
+            {forWhom === 'joint' && b.splitsOn && <SplitSelect value={split} onChange={setSplit} people={people} />}
           </Field>
         )}
 

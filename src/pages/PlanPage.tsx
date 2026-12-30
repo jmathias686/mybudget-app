@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { categoryIcon } from '../components/icons'
+import { CategoryBudgetsEditor } from '../components/Budgets'
 import { PlanRollover } from '../components/PlanRollover'
 import { useIsPhone } from '../components/useMediaQuery'
 import { AllocationForm, IncomeForm, RecurringForm } from '../components/forms'
@@ -249,6 +250,7 @@ export function PlanPage() {
             })
           )}
         </Card>
+        <CategoryBudgetsEditor />
         {forms}
       </>
     )
@@ -364,6 +366,8 @@ export function PlanPage() {
           </div>
         )}
       </Card>
+
+      <CategoryBudgetsEditor />
 
       <Card title="Savings & spending allocations">
         {plan.allocations.length === 0 ? (

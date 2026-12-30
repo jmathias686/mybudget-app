@@ -7,6 +7,7 @@ import type {
   IncomeSource,
   ISODate,
   OccurrenceException,
+  Ownership,
   PlanDoc,
   RecurringItem,
   Transaction,
@@ -57,6 +58,13 @@ export function defaultPayer(kind: SeriesKind, item: SeriesItem): string {
   return paidBy ?? (ownership.type === 'personal' ? ownership.personId : JOINT_PAYER)
 }
 
+/** Whose money a series is (income: the earner; transfers: shared). */
+export function seriesOwnership(kind: SeriesKind, item: SeriesItem): Ownership {
+  if (kind === 'incomes') return { type: 'personal', personId: (item as IncomeSource).personId }
+  if (kind === 'transfers') return { type: 'joint', split: { method: 'household-default' } }
+  return (item as RecurringItem | Allocation).ownership
+}
+
 export function seriesName(kind: SeriesKind, item: SeriesItem, household: HouseholdDoc): string {
   if (kind === 'allocations') {
     const a = item as Allocation
@@ -64,6 +72,8 @@ export function seriesName(kind: SeriesKind, item: SeriesItem, household: Househ
   }
   return (item as IncomeSource | RecurringItem | TransferSeries).name
 }
+
+export const rootId = (i: SeriesItem) => i.copiedFrom ?? i.id
 
 const entryKey = (kind: SeriesKind, itemId: string, originalDate: ISODate) => `${kind}:${itemId}:${originalDate}`
 
@@ -222,6 +232,17 @@ export function endSeriesBefore(plan: PlanDoc, kind: SeriesKind, itemId: string,
   })
 }
 
+/** Ends the series on `lastDate` (inclusive). Deletes it if that is before its first occurrence. */
+export function endSeriesOn(plan: PlanDoc, kind: SeriesKind, itemId: string, lastDate: ISODate, t: Touch): PlanDoc {
+  return mapItem(plan, kind, itemId, (item) => {
+    if (lastDate < item.schedule.startDate) return null
+    return touched(
+      { ...item, schedule: { ...item.schedule, endDate: lastDate }, exceptions: filterExceptions(item, (d) => d <= lastDate) },
+      t,
+    )
+  })
+}
+
 export interface SeriesPatch {
   amount?: Cents
   paidBy?: string
@@ -269,7 +290,8 @@ export function splitSeriesAt(
     return mapItem(plan, kind, itemId, () => touched(following, t))
   }
   const ended = endSeriesBefore(plan, kind, itemId, originalDate, t)
-  const created = { ...following, id: newId, createdAt: t.now, createdBy: t.actor, updatedAt: t.now, updatedBy: t.actor }
+  // Linked to the chain root so amount history / price changes can be shown.
+  const created = { ...following, id: newId, copiedFrom: rootId(item), createdAt: t.now, createdBy: t.actor, updatedAt: t.now, updatedBy: t.actor }
   return { ...ended, [kind]: [...((ended[kind] ?? []) as SeriesItem[]), created] }
 }
 
@@ -277,7 +299,6 @@ export function deleteSeries(plan: PlanDoc, kind: SeriesKind, itemId: string): P
   return mapItem(plan, kind, itemId, () => null)
 }
 
-const rootId = (i: SeriesItem) => i.copiedFrom ?? i.id
 
 function cloneInto<T extends SeriesItem>(items: T[], newId: () => string, t: Touch): T[] {
   return items.map((i) => ({
@@ -318,5 +339,5 @@ export function carryOver(previous: PlanDoc, current: PlanDoc, currentFyStart: I
 
 /** Starts a new FY plan from an existing one (fresh ids, no per-occurrence exceptions or month overrides). */
 export function copyPlan(from: PlanDoc, toFy: number, toFyStart: ISODate, newId: () => string, t: Touch): PlanDoc {
-  return carryOver(from, { ...from, fy: toFy, incomes: [], recurring: [], allocations: [], transfers: [] }, toFyStart, newId, t)
+  return carryOver(from, { ...from, fy: toFy, incomes: [], recurring: [], allocations: [], transfers: [], categoryBudgets: { ...(from.categoryBudgets ?? {}) } }, toFyStart, newId, t)
 }

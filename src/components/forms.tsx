@@ -104,6 +104,7 @@ export function RecurringForm({ existing, onClose }: { existing?: RecurringItem;
   const [paidBy, setPaidBy] = useState(() => (existing ? defaultPayer('recurring', existing) : JOINT_PAYER))
   const [accountId, setAccountId] = useState(existing?.accountId ?? '')
   const [notes, setNotes] = useState(existing?.notes ?? '')
+  const [estimate, setEstimate] = useState(existing?.estimate ?? false)
   const [error, setError] = useState<string | null>(null)
 
   const submit = async () => {
@@ -121,6 +122,7 @@ export function RecurringForm({ existing, onClose }: { existing?: RecurringItem;
       paidBy,
       accountId: accountId || undefined,
       notes: notes.trim() || undefined,
+      estimate: estimate || undefined,
     })
     if (ok) onClose()
   }
@@ -164,6 +166,10 @@ export function RecurringForm({ existing, onClose }: { existing?: RecurringItem;
       <Field label="Notes">
         <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. 15th of each month" />
       </Field>
+      <label className="row small">
+        <input type="checkbox" checked={estimate} onChange={(e) => setEstimate(e.target.checked)} /> Amount varies (estimate) – ask us to
+        confirm the actual amount each time
+      </label>
     </FormModal>
   )
 }
@@ -177,6 +183,7 @@ export function IncomeForm({ existing, onClose }: { existing?: IncomeSource; onC
   const [schedule, setSchedule] = useState<Schedule>(existing?.schedule ?? defaultSchedule('fortnightly', b.today))
   const [accountId, setAccountId] = useState(existing?.accountId ?? '')
   const [notes, setNotes] = useState(existing?.notes ?? '')
+  const [estimate, setEstimate] = useState(existing?.estimate ?? false)
   const [error, setError] = useState<string | null>(null)
 
   const submit = async () => {
@@ -192,6 +199,7 @@ export function IncomeForm({ existing, onClose }: { existing?: IncomeSource; onC
       accountId: accountId || undefined,
       categoryId: existing?.categoryId ?? household.categories.find((c) => c.kind === 'income')?.id,
       notes: notes.trim() || undefined,
+      estimate: estimate || undefined,
     })
     if (ok) onClose()
   }
@@ -231,6 +239,10 @@ export function IncomeForm({ existing, onClose }: { existing?: IncomeSource; onC
       <Field label="Notes">
         <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </Field>
+      <label className="row small">
+        <input type="checkbox" checked={estimate} onChange={(e) => setEstimate(e.target.checked)} /> Amount varies (estimate) – ask us to
+        confirm the actual amount each time
+      </label>
     </FormModal>
   )
 }
@@ -314,6 +326,7 @@ export function TransferForm({ existing, onClose }: { existing?: TransferSeries;
   const [fromAccountId, setFrom] = useState(existing?.fromAccountId ?? '')
   const [toAccountId, setTo] = useState(existing?.toAccountId ?? '')
   const [notes, setNotes] = useState(existing?.notes ?? '')
+  const [estimate, setEstimate] = useState(existing?.estimate ?? false)
   const [error, setError] = useState<string | null>(null)
   const accName = (id: string) => b.household.accounts.find((a) => a.id === id)?.name ?? ''
 
@@ -332,6 +345,7 @@ export function TransferForm({ existing, onClose }: { existing?: TransferSeries;
       toAccountId,
       paidBy: existing?.paidBy ?? JOINT_PAYER,
       notes: notes.trim() || undefined,
+      estimate: estimate || undefined,
     })
     if (ok) onClose()
   }
@@ -365,6 +379,10 @@ export function TransferForm({ existing, onClose }: { existing?: TransferSeries;
       <Field label="Notes">
         <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </Field>
+      <label className="row small">
+        <input type="checkbox" checked={estimate} onChange={(e) => setEstimate(e.target.checked)} /> Amount varies (estimate) – ask us to
+        confirm the actual amount each time
+      </label>
     </FormModal>
   )
 }

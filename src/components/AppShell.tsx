@@ -10,9 +10,11 @@ import { Alert } from './ui'
 const NAV = [
   { to: '/', label: 'Dashboard', icon: '▣', mobile: true },
   { to: '/transactions', label: 'Transactions', icon: '≡', mobile: true },
+  { to: '/recurring', label: 'Recurring', icon: '↻', mobile: true },
   { to: '/accounts', label: 'Accounts', icon: '$', mobile: true },
   { to: '/plan', label: 'Plan', icon: '▦', mobile: false },
-  { to: '/mortgage', label: 'Mortgage', icon: '⌂', mobile: true },
+  { to: '/insights', label: 'Insights', icon: '◔', mobile: false },
+  { to: '/mortgage', label: 'Mortgage', icon: '⌂', mobile: false },
   { to: '/shared', label: 'Shared', icon: '⇄', mobile: false },
   { to: '/goals', label: 'Goals', icon: '◎', mobile: false },
   { to: '/settings', label: 'Settings', icon: '⚙', mobile: false },
@@ -28,6 +30,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const b = useBudget()
   const [adding, setAdding] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const nav = NAV.filter((n) => n.to !== '/shared' || b.splitsOn)
   const { pathname } = useLocation()
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -42,7 +45,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <img src="./favicon.svg" alt="" />
           MyBudget
         </div>
-        {NAV.map((n) => (
+        {nav.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.to === '/'} className="nav-link">
             <span className="nav-icon" aria-hidden>
               {n.icon}
@@ -86,10 +89,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             <option value="household">Household</option>
             {b.household.people.map((p) => (
               <option key={p.id} value={`person:${p.id}`}>
-                {p.name}’s view
+                {b.splitsOn ? `${p.name}’s view` : `${p.name} (personal)`}
               </option>
             ))}
-            <option value="joint">Joint only</option>
+            <option value="joint">{b.splitsOn ? 'Joint only' : 'Shared'}</option>
           </select>
           <span className="spacer" />
           {b.saving && <span className="spinner" aria-label="Saving" />}
@@ -114,14 +117,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       <nav className="bottom-nav" aria-label="Main navigation">
-        {NAV.filter((n) => n.mobile).map((n) => (
+        {nav.filter((n) => n.mobile).map((n) => (
           <NavLink key={n.to} to={n.to} end={n.to === '/'} className="nav-link" onClick={() => setMoreOpen(false)}>
             <span aria-hidden>{n.icon}</span>
             {n.label}
           </NavLink>
         ))}
         <button
-          className={`nav-link ${NAV.some((n) => !n.mobile && n.to === pathname) ? 'active' : ''}`}
+          className={`nav-link ${nav.some((n) => !n.mobile && n.to === pathname) ? 'active' : ''}`}
           aria-expanded={moreOpen}
           onClick={() => setMoreOpen((o) => !o)}
         >
@@ -130,7 +133,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </button>
         {moreOpen && (
           <div className="more-menu" role="menu">
-            {NAV.filter((n) => !n.mobile).map((n) => (
+            {nav.filter((n) => !n.mobile).map((n) => (
               <NavLink key={n.to} to={n.to} className="nav-link" role="menuitem" onClick={() => setMoreOpen(false)}>
                 <span className="nav-icon" aria-hidden>
                   {n.icon}

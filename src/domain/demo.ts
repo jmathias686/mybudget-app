@@ -3,10 +3,12 @@ import { addDays, fyMonths, fyOf, fyRange, monthEnd, monthOf, monthStart, todayI
 import { createHousehold } from './defaults'
 import { buildSplitContext } from './projections'
 import { occurrences } from './recurrence'
-import { scheduledEntries } from './scheduled'
+import { backfillSnapshots } from './networth'
+import { scheduledEntries, splitSeriesAt } from './scheduled'
 import { freezeOwnership } from './splits'
-import { newId, stamp } from './records'
+import { newId, nowISO, stamp } from './records'
 import type {
+  SnapshotsDoc,
   TransferSeries,
   Allocation,
   Frequency,
@@ -37,6 +39,7 @@ export interface DemoData {
   household: HouseholdDoc
   plan: PlanDoc
   ledgers: Record<YearMonth, LedgerDoc>
+  snapshots: SnapshotsDoc
   /** Person id that the demo user is logged in as. */
   meId: string
 }
@@ -178,13 +181,15 @@ export function buildDemoData(today = todayISO()): DemoData {
       SYSTEM,
     ),
   ]
-  const plan: PlanDoc = { schemaVersion: SCHEMA_VERSION, fy, incomes, recurring, allocations, transfers }
+  const categoryBudgets = { 'cat-groceries': 1_000_00, 'cat-eating-out': 350_00, 'cat-entertainment': 120_00, 'cat-clothing': 150_00, 'cat-gifts': 80_00 }
+  let plan: PlanDoc = { schemaVersion: SCHEMA_VERSION, fy, incomes, recurring, allocations, transfers, categoryBudgets }
 
   // A few Outlook-style exceptions: a bigger power bill, a skipped grocery shop, a half savings month.
   const months = fyMonths(fy, fyStart).filter((m) => monthStart(m) <= today)
   const firstOf = (item: { schedule: RecurringItem['schedule'] }, month: YearMonth | undefined) =>
     month ? occurrences(item.schedule, monthStart(month), monthEnd(month))[0] : undefined
   const power = recurring.find((x) => x.id === 'rec-power')!
+  power.estimate = true
   const groceries = recurring.find((x) => x.id === 'rec-groceries')!
   const powerDate = firstOf(power, months[0])
   if (powerDate) power.exceptions = { [powerDate]: { amount: 436_20, note: 'Winter bill' } }
@@ -193,6 +198,10 @@ export function buildDemoData(today = todayISO()): DemoData {
   const travel = allocations.find((x) => x.id === 'al-travel')!
   const halfDate = firstOf(travel, months[2])
   if (halfDate) travel.exceptions = { [halfDate]: { amount: 150_00 } }
+  // Internet price rise part-way through the year (shows as a price change on the Recurring tab).
+  const internetRise = firstOf(recurring.find((x) => x.id === 'rec-internet')!, months[3])
+  if (internetRise)
+    plan = splitSeriesAt(plan, 'recurring', 'rec-internet', internetRise, { amount: 89_00 }, 'rec-internet-2', { actor: SYSTEM, now: nowISO() })
 
   // ---- One-off actuals up to today (regular items are assumed from the plan) ----
   const pick = <T,>(xs: T[]) => xs[Math.floor(rng() * xs.length)]
@@ -294,5 +303,7 @@ export function buildDemoData(today = todayISO()): DemoData {
   ]
 
   household.people[0].slotId = 'demo'
-  return { household, plan, ledgers, meId: ALEX }
+  const assumedAll = scheduledEntries(plan, household, start, today).map((e) => e.tx)
+  const snapshots = backfillSnapshots(household, [...txns, ...assumedAll], months, today)
+  return { household, plan, ledgers, snapshots, meId: ALEX }
 }

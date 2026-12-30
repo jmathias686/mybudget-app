@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { AccountForm } from '../components/AccountForm'
 import { ACCOUNT_KIND_LABELS, KIND_ICON } from '../components/accountMeta'
+import { ForecastCard } from '../components/Forecast'
 import { AllocationForm, TransferForm } from '../components/forms'
 import { bucketIcon, categoryIcon } from '../components/icons'
 import { Card, EmptyState, Modal, Money, PayerChip, Progress, Stat } from '../components/ui'
@@ -226,6 +227,8 @@ export function AccountsPage() {
           })
         )}
       </Card>
+
+      <ForecastCard />
 
       <Card title="Scheduled transfers">
         {(plan.transfers ?? []).length + goalTransfers.length === 0 ? (

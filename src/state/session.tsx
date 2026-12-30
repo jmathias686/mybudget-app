@@ -111,6 +111,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const seed: Record<string, unknown> = {
       [docPath.household]: demo.household,
       [docPath.plan(demo.plan.fy)]: demo.plan,
+      [docPath.snapshots]: demo.snapshots,
     }
     for (const [month, ledger] of Object.entries(demo.ledgers)) seed[docPath.ledger(month)] = ledger
     vault.current = null

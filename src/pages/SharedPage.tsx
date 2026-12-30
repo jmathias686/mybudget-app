@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Navigate } from 'react-router'
 import { SettlementForm } from '../components/forms'
 import { Card, EmptyState, Money, PayerChip, PersonChip, Segmented } from '../components/ui'
 import { jointBalances, settleUp } from '../domain/balances'
@@ -76,6 +77,7 @@ export function SharedPage() {
   const jointTotal = joint.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
   const incomeShares = allocateCents(10_000, ctx.incomeWeights, ctx.personIds)
 
+  if (!b.splitsOn) return <Navigate to="/" replace />
   return (
     <>
       <div className="page-header">

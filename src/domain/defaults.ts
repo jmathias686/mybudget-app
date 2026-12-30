@@ -99,6 +99,7 @@ export function createHousehold(name: string, people: NewPerson[]): HouseholdDoc
       defaultSplit: { method: 'equal' },
       housingTargetPct: 30,
       autoLockMinutes: 15,
+      trackSplits: true,
     },
     people: people.map((p, i) => ({ ...p, colour: PERSON_COLOURS[i % PERSON_COLOURS.length] })),
     accounts: [
@@ -125,5 +126,5 @@ export function createHousehold(name: string, people: NewPerson[]): HouseholdDoc
 }
 
 export function createPlan(fy: number): PlanDoc {
-  return { schemaVersion: SCHEMA_VERSION, fy, incomes: [], recurring: [], allocations: [], transfers: [] }
+  return { schemaVersion: SCHEMA_VERSION, fy, incomes: [], recurring: [], allocations: [], transfers: [], categoryBudgets: {} }
 }

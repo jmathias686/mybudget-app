@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { FREQUENCY_LABELS } from '../domain/recurrence'
 import { FREQUENCIES, JOINT_PAYER, type Frequency, type Ownership, type Person, type Schedule, type SplitRule } from '../domain/schema'
+import { useBudget } from '../state/budget'
 import { Field } from './ui'
 
 /** Money input that keeps the raw text while typing. */
@@ -123,6 +124,7 @@ export function OwnershipPicker({
   people: Person[]
   jointLabel?: string
 }) {
+  const splitsOn = useBudget().splitsOn
   return (
     <div className="stack" style={{ gap: 8 }}>
       <ChoiceGroup
@@ -133,7 +135,7 @@ export function OwnershipPicker({
         }
         options={[...people.map((p) => ({ value: p.id, label: p.name })), { value: 'joint', label: jointLabel }]}
       />
-      {value.type === 'joint' && (
+      {value.type === 'joint' && splitsOn && (
         <SplitSelect value={value.split} onChange={(split) => onChange({ type: 'joint', split })} people={people} />
       )}
     </div>

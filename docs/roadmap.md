@@ -22,6 +22,10 @@
 - [x] Custom categories (add, icon, regroup, archive, merge); Car and Medical defaults
 - [x] Daily-interest mortgage model with statement check; repayments always counted as expenses
 - [x] Carry ongoing series into the next financial year
+- [x] Recurring tab (itemised series, price history, estimates to confirm, yearly cost view); one-off-only Transactions
+- [x] Household switch to turn off split % / who-owes-whom
+- [x] Insights: trends, month vs month, end-of-FY projection, net worth snapshots
+- [x] Category budgets with alerts, safe to spend, cash-flow forecast with low-balance warnings
 - [ ] Mortgage: rate history, fixed/variable splits, redraw
 - [ ] PWA: installable on phone home screen, offline read-only cache (encrypted)
 

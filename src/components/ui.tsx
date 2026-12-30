@@ -189,9 +189,9 @@ export function PayerChip({ payerId, people }: { payerId: string; people: Person
 export function OwnershipBadge({ ownership, people, ctx }: { ownership: Ownership; people: Person[]; ctx: SplitContext }) {
   if (ownership.type === 'personal') return <PersonChip person={people.find((p) => p.id === ownership.personId)} />
   return (
-    <span className="chip" title="Joint cost">
+    <span className="chip" title="Shared cost">
       <span className="dot" style={{ background: JOINT_COLOUR }} />
-      Joint · {describeSplit(ownership.split, people, ctx)}
+      {ctx.splitsEnabled === false ? 'Shared' : `Joint · ${describeSplit(ownership.split, people, ctx)}`}
     </span>
   )
 }

@@ -99,6 +99,24 @@ incomes, regular expenses and savings with the month's amount (tap to edit the s
 * Default split setting (Equal / Custom % / Income ratio) with preview of each person's income share.
 * Joint transactions list with each person's share.
 
+### Recurring
+* One row per regular item (income, bills, savings & spending budgets, transfers, loan repayments): amount, frequency, next date,
+  monthly & yearly equivalent, account, chips (*Estimate*, *▲ from $X*, *→ $Y from date*, *Ends*, *🏠 Loan*).
+* Totals: income, bills, saved & invested, left over per month. Filters by type/status, search, sort; **Yearly cost** view for a
+  subscriptions audit (share of all bills).
+* **Confirm actual amounts** card for estimate bills. Tapping a row opens the series: details, amount history, upcoming & recent
+  occurrences (tap to change/skip one), and actions – Edit, Change amount from…, Skip next, End…, Duplicate, Delete.
+* Transactions shows **one-off entries by default**; “Include recurring” adds the occurrences.
+
+### Insights
+* End-of-FY projection (income, spending, saved, left over; goals by 30 June; budgeted categories projected vs yearly budget).
+* Spending by group per month, savings-rate trend, month-vs-month table, net worth over time (with “Record snapshot now”).
+
+### Budgets, safe to spend & forecast
+* Plan → **Category budgets** (monthly limits, with the last-3-month average as a guide); Dashboard **Budgets** widget with alerts.
+* Dashboard **Safe to spend** KPI; low-balance banner from the forecast.
+* Accounts → **Cash-flow forecast** (3/6/12 months, total cash + any account, lowest point per account).
+
 ### Goals
 * Create/edit/archive goals: type (savings / investment / spending budget), owner, **held in account** (e.g. offset), target, date, colour.
 * Cards show progress, monthly plan, projected completion, and the interest a goal saves when held in an offset.

@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router'
 import { DonutChart, ProjectedVsActualChart, SavingsTrajectoryChart, WhoPaysChart, type Slice } from '../components/charts'
 import { AccountsWidget, SavingsWidget } from '../components/AccountsWidget'
+import { BudgetsWidget, SafeToSpendStat } from '../components/Budgets'
+import { ForecastWarnings } from '../components/Forecast'
 import { MortgageWidget } from '../components/MortgageWidget'
 import { OccurrenceDialog } from '../components/OccurrenceDialog'
 import { PlanRollover } from '../components/PlanRollover'
@@ -99,7 +102,9 @@ export function DashboardPage() {
 
       <PlanRollover />
 
+      <ForecastWarnings />
       <div className="grid grid-kpi">
+        <SafeToSpendStat />
         <Stat label="Income" value={<Money cents={a.income} />} sub={<>Plan {formatMoney(p.income, { cents: false })}</>} />
         <Stat
           label="Spent"
@@ -125,6 +130,7 @@ export function DashboardPage() {
             </span>
           }
         />
+        {b.splitsOn && (
         <Stat
           label="Joint balance"
           value={owed ? <Money cents={owed.amount} /> : 'Settled'}
@@ -138,13 +144,17 @@ export function DashboardPage() {
             )
           }
         />
+        )}
       </div>
 
       <div className="grid grid-2">
         <AccountsWidget />
         <SavingsWidget rows={rows} />
       </div>
-      <MortgageWidget />
+      <div className="grid grid-2">
+        <BudgetsWidget />
+        <MortgageWidget />
+      </div>
 
       <Card title="Projected vs actual" actions={<span className="muted small">Bars = actual · dashed = plan</span>}>
         <ProjectedVsActualChart rows={rows} currentMonth={lastActualMonth} />
@@ -192,7 +202,7 @@ export function DashboardPage() {
         </Card>
       </div>
 
-      <Card title="Next 14 days">
+      <Card title="Next 14 days" actions={<Link to="/recurring">All recurring →</Link>}>
         {upcoming.length === 0 ? (
           <EmptyState title="Nothing scheduled" />
         ) : (

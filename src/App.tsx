@@ -12,6 +12,8 @@ const TransactionsPage = lazy(() => import('./pages/TransactionsPage').then((m) 
 const PlanPage = lazy(() => import('./pages/PlanPage').then((m) => ({ default: m.PlanPage })))
 const SharedPage = lazy(() => import('./pages/SharedPage').then((m) => ({ default: m.SharedPage })))
 const GoalsPage = lazy(() => import('./pages/GoalsPage').then((m) => ({ default: m.GoalsPage })))
+const RecurringPage = lazy(() => import('./pages/RecurringPage').then((m) => ({ default: m.RecurringPage })))
+const InsightsPage = lazy(() => import('./pages/InsightsPage').then((m) => ({ default: m.InsightsPage })))
 const AccountsPage = lazy(() => import('./pages/AccountsPage').then((m) => ({ default: m.AccountsPage })))
 const MortgagePage = lazy(() => import('./pages/MortgagePage').then((m) => ({ default: m.MortgagePage })))
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
@@ -47,6 +49,8 @@ function AppRoutes() {
             <Route path="/goals" element={<GoalsPage />} />
             <Route path="/mortgage" element={<MortgagePage />} />
             <Route path="/accounts" element={<AccountsPage />} />
+            <Route path="/recurring" element={<RecurringPage />} />
+            <Route path="/insights" element={<InsightsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

@@ -1,14 +1,16 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { EntryForm } from '../components/EntryForm'
 import { bucketIcon, categoryIcon } from '../components/icons'
 import { OccurrenceDialog } from '../components/OccurrenceDialog'
-import { Card, EmptyState, Money, OwnershipBadge, PayerChip } from '../components/ui'
+import { Card, EmptyState, Money, OwnershipBadge, PayerChip, Segmented } from '../components/ui'
 import { formatDate, monthLabel, monthOf } from '../domain/dates'
 import { formatMoney } from '../domain/money'
 import type { ScheduledEntry } from '../domain/scheduled'
 import type { Transaction, TransactionType } from '../domain/schema'
 import { scopedAmount } from '../domain/splits'
 import { useBudget } from '../state/budget'
+import { loadPrefs, savePrefs } from '../state/prefs'
 
 type Row = { t: Transaction; entry?: ScheduledEntry; visible: number }
 
@@ -19,6 +21,7 @@ export function TransactionsPage() {
   const [type, setType] = useState<TransactionType | 'all'>('all')
   const [categoryId, setCategoryId] = useState('all')
   const [query, setQuery] = useState('')
+  const [includeRecurring, setIncludeRecurring] = useState(() => loadPrefs().includeRecurring ?? false)
   const [showUpcoming, setShowUpcoming] = useState(false)
   const [showSkipped, setShowSkipped] = useState(false)
   const [editing, setEditing] = useState<Transaction | null>(null)
@@ -34,6 +37,7 @@ export function TransactionsPage() {
   const candidates: Array<Omit<Row, 'visible'>> = [
     ...b.transactions.map((t) => ({ t })),
     ...b.scheduled
+      .filter(() => includeRecurring)
       .filter((e) => (showUpcoming || e.date <= today) && (showSkipped || !e.skipped))
       .map((e) => ({ t: e.tx, entry: e })),
   ]
@@ -62,6 +66,7 @@ export function TransactionsPage() {
       <div className="page-header">
         <h1>Transactions</h1>
         <div className="row small">
+          {!includeRecurring && <span className="muted">One-off:</span>}
           <span>
             In <Money cents={totals.income} />
           </span>
@@ -102,19 +107,41 @@ export function TransactionsPage() {
           <input className="input" type="search" placeholder="Search…" aria-label="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         <div className="row small" style={{ marginTop: 10 }}>
-          <label className="row">
-            <input type="checkbox" checked={showUpcoming} onChange={(e) => setShowUpcoming(e.target.checked)} /> Show upcoming
-          </label>
-          <label className="row">
-            <input type="checkbox" checked={showSkipped} onChange={(e) => setShowSkipped(e.target.checked)} /> Show skipped
-          </label>
-          <span className="muted">🔁 = regular series, counted automatically – tap to change or skip</span>
+          <Segmented
+            label="Show"
+            value={includeRecurring ? 'all' : 'oneoff'}
+            onChange={(v) => {
+              setIncludeRecurring(v === 'all')
+              savePrefs({ includeRecurring: v === 'all' })
+            }}
+            options={[
+              { value: 'oneoff', label: 'One-off entries' },
+              { value: 'all', label: 'Include recurring 🔁' },
+            ]}
+          />
+          {includeRecurring ? (
+            <>
+              <label className="row">
+                <input type="checkbox" checked={showUpcoming} onChange={(e) => setShowUpcoming(e.target.checked)} /> Upcoming
+              </label>
+              <label className="row">
+                <input type="checkbox" checked={showSkipped} onChange={(e) => setShowSkipped(e.target.checked)} /> Skipped
+              </label>
+            </>
+          ) : (
+            <span className="muted">
+              Pay, bills and other regular items are counted automatically – manage them on <Link to="/recurring">Recurring</Link>.
+            </span>
+          )}
         </div>
       </Card>
 
       <Card>
         {rows.length === 0 ? (
-          <EmptyState title="Nothing here yet">Use “+ Add” for one-off spending, or set up regular income and bills on the Plan page.</EmptyState>
+          <EmptyState title="Nothing here yet">
+            Use “+ Add” for one-off spending. Regular income and bills live on <Link to="/recurring">Recurring</Link>
+            {!includeRecurring && ' – or switch to “Include recurring” above'}.
+          </EmptyState>
         ) : (
           [...byDay.entries()].map(([date, items]) => (
             <div key={date}>

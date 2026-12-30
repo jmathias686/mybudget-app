@@ -4,6 +4,8 @@ import type { Scope } from '../domain/splits'
 interface Prefs {
   lastUsername?: string
   scope?: Scope
+  /** Transactions page: include recurring occurrences (default: one-off entries only). */
+  includeRecurring?: boolean
 }
 
 const KEY = 'mybudget:prefs'

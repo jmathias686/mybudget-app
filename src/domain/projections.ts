@@ -53,6 +53,7 @@ export function scopedShares(
   ctx: SplitContext,
 ): Record<string, Cents> {
   if (scope.kind === 'joint' && ownership.type !== 'joint') return {}
+  if (scope.kind === 'person' && ownership.type === 'joint' && ctx.splitsEnabled === false) return {}
   const shares = splitAmount(amount, ownership, ctx)
   if (scope.kind === 'person') return { [scope.personId]: shares[scope.personId] ?? 0 }
   return shares
@@ -224,6 +225,7 @@ export function buildSplitContext(household: HouseholdDoc, plan: PlanDoc | undef
     personIds: household.people.map((p) => p.id),
     defaultSplit: household.settings.defaultSplit,
     incomeWeights: incomeWeights(plan, fy, household.settings.fyStartMonth),
+    splitsEnabled: household.settings.trackSplits !== false,
   }
 }
 

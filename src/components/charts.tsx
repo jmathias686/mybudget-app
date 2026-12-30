@@ -10,6 +10,7 @@ import {
   Line,
   Pie,
   PieChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -209,6 +210,106 @@ export function InterestPrincipalChart({ sim }: { sim: SimResult }) {
           <Bar dataKey="Principal" stackId="a" fill="#6366f1" />
           <Bar dataKey="Interest" stackId="a" fill="#f97316" radius={[4, 4, 0, 0]} />
         </BarChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+/** Spending per month stacked by category group, actual to date. */
+export function SpendingTrendChart({ rows, currentMonth, colours }: { rows: FyMonthRow[]; currentMonth: YearMonth; colours: Record<string, string> }) {
+  const past = rows.filter((r) => r.month <= currentMonth)
+  const groups = [...new Set(past.flatMap((r) => Object.keys(r.actual.expensesByGroup)))]
+  const data = past.map((r) => ({ label: monthLabel(r.month), ...Object.fromEntries(groups.map((g) => [g, r.actual.expensesByGroup[g] ?? 0])) }))
+  if (data.length === 0) return <EmptyState title="No spending yet this FY" />
+  return (
+    <div className="chart-box" role="img" aria-label="Spending by category group per month">
+      <ResponsiveContainer>
+        <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+          <XAxis dataKey="label" tick={axis} />
+          <YAxis tickFormatter={formatMoneyShort} tick={axis} width={56} />
+          <Tooltip {...tooltipStyle} />
+          <Legend wrapperStyle={{ fontSize: 12 }} />
+          {groups.map((g, i) => (
+            <Bar key={g} dataKey={g} stackId="a" fill={colours[g] ?? '#94a3b8'} radius={i === groups.length - 1 ? [4, 4, 0, 0] : undefined} />
+          ))}
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+/** Savings rate (share of income not spent) per month: actual vs plan. */
+export function SavingsRateChart({ rows, currentMonth }: { rows: FyMonthRow[]; currentMonth: YearMonth }) {
+  const rate = (inc: number, exp: number) => (inc > 0 ? Math.round(((inc - exp) / inc) * 1000) / 10 : null)
+  const data = rows.map((r) => ({
+    label: monthLabel(r.month),
+    Actual: r.month <= currentMonth ? rate(r.actual.income, r.actual.expenses) : null,
+    Plan: rate(r.plan.income, plannedSpendOf(r.plan)),
+  }))
+  return (
+    <div className="chart-box" role="img" aria-label="Savings rate per month">
+      <ResponsiveContainer>
+        <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+          <XAxis dataKey="label" tick={axis} />
+          <YAxis tickFormatter={(v: number) => `${v}%`} tick={axis} width={44} />
+          <Tooltip contentStyle={tooltipStyle.contentStyle} formatter={(v: unknown) => (v === null || v === undefined ? '–' : `${v}%`)} />
+          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <Bar dataKey="Actual" fill={C.savings} radius={[4, 4, 0, 0]} />
+          <Line type="monotone" dataKey="Plan" stroke={C.savings} strokeDasharray="6 4" dot={false} strokeWidth={2} />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+export interface NetWorthChartPoint {
+  label: string
+  Cash: number
+  Investments: number
+  Property: number
+  Debts: number
+  'Net worth': number
+}
+
+export function NetWorthChart({ data }: { data: NetWorthChartPoint[] }) {
+  if (data.length === 0) return <EmptyState title="No snapshots yet" />
+  return (
+    <div className="chart-box" role="img" aria-label="Net worth over time">
+      <ResponsiveContainer>
+        <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+          <XAxis dataKey="label" tick={axis} />
+          <YAxis tickFormatter={formatMoneyShort} tick={axis} width={64} />
+          <Tooltip {...tooltipStyle} />
+          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <Bar dataKey="Cash" stackId="assets" fill="#10b981" />
+          <Bar dataKey="Investments" stackId="assets" fill="#8b5cf6" />
+          <Bar dataKey="Property" stackId="assets" fill="#94a3b8" />
+          <Bar dataKey="Debts" fill="#f97316" />
+          <Line type="monotone" dataKey="Net worth" stroke="#0f172a" strokeWidth={2.5} dot />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+/** Projected balances: total cash plus one highlighted account. */
+export function ForecastChart({ data, accountName }: { data: Array<{ label: string; total: number; account?: number }>; accountName?: string }) {
+  return (
+    <div className="chart-box" role="img" aria-label="Projected account balances">
+      <ResponsiveContainer>
+        <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+          <XAxis dataKey="label" tick={axis} minTickGap={24} />
+          <YAxis tickFormatter={formatMoneyShort} tick={axis} width={60} />
+          <Tooltip {...tooltipStyle} />
+          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <ReferenceLine y={0} stroke="var(--danger)" strokeDasharray="4 4" />
+          <Area type="monotone" dataKey="total" name="Total cash" stroke="#10b981" fill="#10b981" fillOpacity={0.15} />
+          {accountName && <Area type="monotone" dataKey="account" name={accountName} stroke="#6366f1" fill="#6366f1" fillOpacity={0.2} />}
+        </AreaChart>
       </ResponsiveContainer>
     </div>
   )

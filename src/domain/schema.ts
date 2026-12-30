@@ -154,6 +154,8 @@ export const settingsSchema = z.object({
   defaultSplit: splitRuleSchema,
   housingTargetPct: z.number().min(0).max(100).default(30),
   autoLockMinutes: z.number().int().min(1).max(240).default(15),
+  /** Track split % and who-owes-whom. Off = pooled money: shared costs are just "Shared". */
+  trackSplits: z.boolean().default(true),
 })
 
 export const householdDocSchema = z.object({
@@ -186,6 +188,8 @@ export const incomeSourceSchema = z.object({
   overrides: overridesSchema.optional(),
   exceptions: exceptionsSchema.optional(),
   notes: z.string().optional(),
+  /** Amount is an estimate (e.g. electricity) – actuals are confirmed per occurrence. */
+  estimate: z.boolean().optional(),
   copiedFrom: z.string().optional(),
   ...audit,
 })
@@ -203,6 +207,8 @@ export const recurringItemSchema = z.object({
   overrides: overridesSchema.optional(),
   exceptions: exceptionsSchema.optional(),
   notes: z.string().optional(),
+  /** Amount is an estimate (e.g. electricity) – actuals are confirmed per occurrence. */
+  estimate: z.boolean().optional(),
   copiedFrom: z.string().optional(),
   ...audit,
 })
@@ -219,6 +225,8 @@ export const allocationSchema = z.object({
   overrides: overridesSchema.optional(),
   exceptions: exceptionsSchema.optional(),
   notes: z.string().optional(),
+  /** Amount is an estimate (e.g. electricity) – actuals are confirmed per occurrence. */
+  estimate: z.boolean().optional(),
   copiedFrom: z.string().optional(),
   ...audit,
 })
@@ -235,6 +243,8 @@ export const transferSeriesSchema = z.object({
   overrides: overridesSchema.optional(),
   exceptions: exceptionsSchema.optional(),
   notes: z.string().optional(),
+  /** Amount is an estimate (e.g. electricity) – actuals are confirmed per occurrence. */
+  estimate: z.boolean().optional(),
   copiedFrom: z.string().optional(),
   ...audit,
 })
@@ -246,6 +256,8 @@ export const planDocSchema = z.object({
   recurring: z.array(recurringItemSchema),
   allocations: z.array(allocationSchema),
   transfers: z.array(transferSeriesSchema).default([]),
+  /** Monthly spending limit per category id. */
+  categoryBudgets: z.record(z.string(), cents.nonnegative()).default({}),
 })
 
 // ---------- Ledger (per calendar month) ----------
@@ -315,8 +327,22 @@ export type LedgerDoc = z.infer<typeof ledgerDocSchema>
 export type Audit = Pick<Transaction, 'createdAt' | 'createdBy' | 'updatedAt' | 'updatedBy'>
 
 /** Logical document paths on the data branch (without the `.enc.json` suffix). */
+/** Month-end balances, recorded automatically once a month for net worth over time. */
+export const snapshotSchema = z.object({
+  recordedAt: z.string(),
+  accounts: z.record(z.string(), cents),
+  loans: z.record(z.string(), cents),
+})
+export const snapshotsDocSchema = z.object({
+  schemaVersion: z.literal(SCHEMA_VERSION),
+  months: z.record(z.string(), snapshotSchema),
+})
+export type Snapshot = z.infer<typeof snapshotSchema>
+export type SnapshotsDoc = z.infer<typeof snapshotsDocSchema>
+
 export const docPath = {
   household: 'household',
+  snapshots: 'snapshots',
   plan: (fy: number) => `plans/FY${fy}`,
   ledger: (month: YearMonth) => `ledger/${month}`,
 }

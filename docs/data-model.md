@@ -125,6 +125,30 @@ interface Loan {
 }
 ```
 
+### Recurring series, budgets & snapshots
+
+* Every series (`incomes`, `recurring`, `allocations`, `transfers`) may be flagged **`estimate: true`** (amount varies, e.g. power):
+  past occurrences without a confirmed amount (an `exceptions[date].amount`) are listed for one-tap confirmation.
+* "Change from a date" (this & following) links the new series to the original via `copiedFrom` (the chain root). The Recurring tab
+  shows **one row per chain** (the member in effect today), with amount history and price-change flags.
+* `PlanDoc.categoryBudgets: Record<categoryId, Cents>` – monthly limits per category (household level). Actual = one-off + recurring
+  spending in that category; the current month is projected at its daily pace plus bills still due.
+* `settings.trackSplits` (default `true`). When `false`, split %, who-owes-whom, settle-up and the Shared tab are hidden; person
+  views show personal items only; `jointBalances` returns zero. Data is unchanged, so turning it back on restores everything.
+* New document **`snapshots.enc.json`** (`SnapshotsDoc`): `months[YYYY-MM] = { recordedAt, accounts: {id: cents}, loans: {id: cents} }`,
+  recorded automatically about once a week (latest per month) for **net worth over time** (accounts + property value − loans − cards).
+
+### Derived planning figures
+
+| Function | Output |
+|---|---|
+| `summariseSeries` / `collapseChains` | Per-series monthly & yearly equivalents, next date, status, amount history, unconfirmed estimates |
+| `safeToSpend` | This month: income − bills (paid + due) − savings/investing − one-off spending, and per day |
+| `budgetStatuses` | Spent / projected vs monthly limit per category, ok / warn / over |
+| `compareMonths` | Per category: month vs previous vs 3-month average |
+| `projectEofy` | FY totals = actual to date + remaining schedule + average one-off spending; goal balances at 30 June |
+| `forecastEntries` + `cashFlowForecast` | Projected account balances (next FYs projected from ongoing series) and first date an account goes below $0 |
+
 ### Accounts, transfers & investments
 
 * Transaction types: `expense`, `income`, `savings` (into a goal) and **`transfer`** (between two accounts: `accountId` → `toAccountId`).
