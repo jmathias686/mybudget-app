@@ -1,0 +1,50 @@
+{
+  "v": 1,
+  "householdId": "f59e8a65-5266-44a7-b52c-d2e94fa2ab30",
+  "dekId": "dek-1",
+  "slots": [
+    {
+      "id": "87d95fcd-a7e0-4a0b-aa3a-13f3589cb6d6",
+      "lookup": "V0piU5D2p0FCQEKyOHHAX0RgcmTQVHPnhwzLzzuXfVY=",
+      "kdf": {
+        "alg": "argon2id",
+        "memoryKiB": 65536,
+        "iterations": 3,
+        "parallelism": 1,
+        "salt": "7DSErQWN5MbGbPNLAuvuXA=="
+      },
+      "wrappedDek": {
+        "iv": "8T8x5g+Fkk4oXAW/",
+        "ct": "/9LJBz4skuLcnKjIXWBuV+TD0NOfPJ1rFRmq+PmPMgAN4vo8SApSynWXtwqf3srx"
+      },
+      "mustChangePassword": false,
+      "createdAt": "2026-12-30T03:31:46.536Z",
+      "updatedAt": "2026-12-30T03:31:46.536Z"
+    },
+    {
+      "id": "707db2de-cefd-44fe-985b-74bccbdfd242",
+      "lookup": "cYBm+cptX3J7Bo5maUhUam11P7hcOHGuvf8oh/Ws+6s=",
+      "kdf": {
+        "alg": "argon2id",
+        "memoryKiB": 65536,
+        "iterations": 3,
+        "parallelism": 1,
+        "salt": "z5Cmt8r4KDRCkTrhp05aYQ=="
+      },
+      "wrappedDek": {
+        "iv": "K6q0uCX8PaNghRVx",
+        "ct": "txdeAFOsT+qu4h/jbmRgZSj20MBGEzWuf5cWEdEeG3se7XYDalRtkrJgvp1ufQwv"
+      },
+      "mustChangePassword": true,
+      "createdAt": "2026-12-30T03:31:46.536Z",
+      "updatedAt": "2026-12-30T03:31:46.536Z"
+    }
+  ],
+  "secrets": {
+    "v": 1,
+    "alg": "A256GCM",
+    "kid": "dek-1",
+    "iv": "RrPhA80qf3nOWTZ0",
+    "ct": "5OyXKaeF+9DbrV1gq8DgjMb9h/jGIV7YcQN0GPUOUmSEzXqWwWOE6UKeDqs6S2KwEsUrmDvYvRVVWgL0naEYVqZdHXSI4m6r2ZGn7ldw4dDc3MOE09ZzbENwWFx0wxM4esWvrfzDNJdSQMH2IV4bKD6DEeE99BpoqdoDXFAtIJFnN03jm8tT6KgQ5XTNot57L5v6uz3dWv06mOcEIw=="
+  }
+}
