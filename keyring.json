@@ -29,15 +29,15 @@
         "memoryKiB": 65536,
         "iterations": 3,
         "parallelism": 1,
-        "salt": "z5Cmt8r4KDRCkTrhp05aYQ=="
+        "salt": "+9PVIHa2hUuLh5m3+slVew=="
       },
       "wrappedDek": {
-        "iv": "K6q0uCX8PaNghRVx",
-        "ct": "txdeAFOsT+qu4h/jbmRgZSj20MBGEzWuf5cWEdEeG3se7XYDalRtkrJgvp1ufQwv"
+        "iv": "ACcuCooLSRBNWTMG",
+        "ct": "DUbOhAAVrVRXJ9DPCXtZHKMDyta5mThHN2mz+ttmXnYqgLKF1feM9Xbz/8KjK2Aa"
       },
-      "mustChangePassword": true,
+      "mustChangePassword": false,
       "createdAt": "2026-12-30T03:31:46.536Z",
-      "updatedAt": "2026-12-30T03:31:46.536Z"
+      "updatedAt": "2026-12-30T06:56:45.128Z"
     }
   ],
   "secrets": {
