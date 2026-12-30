@@ -74,8 +74,9 @@ Charts:
 * Filters: month, type, person/joint, category, account, text search.
 * Rows grouped by date: description, category chip, account, payer avatar, **Joint 50/50** badge, amount (red/green).
 * **List / Calendar** switch (remembered per device). The calendar is a Monday-first month grid with every entry on its date –
-  one-offs and recurring, including upcoming ones (faded) – coloured by type (in / out / saved / moved), with daily in/out totals.
-  On phones the cells show icons only. Tap a day to list its entries below the grid; tap an entry to edit it.
+  one-offs and recurring, including upcoming ones (faded) – showing each entry's icon, name and amount, coloured by type
+  (in / out / saved / moved), with daily in/out totals. On phones the cells show names only (up to two lines). Tap a day to
+  list its entries below the grid; tap an entry to edit it.
 * Rows from regular series are marked 🔁 and counted automatically; *Show upcoming* / *Show skipped* toggles.
   Tapping a 🔁 row opens the **occurrence dialog**: change amount/date/payer and save to *This one*, *This & following* or
   *All occurrences*; *Skip this one*; *Delete this & following*; *Delete series*; or edit the series details.

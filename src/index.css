@@ -967,12 +967,27 @@ table.table {
   display: flex;
   gap: 3px;
   align-items: center;
+  min-width: 0;
   font-size: 0.72rem;
+  line-height: 1.35;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
   border-radius: 4px;
   padding: 0 3px;
+}
+.cal-icon {
+  flex: none;
+}
+.cal-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cal-amt {
+  flex: none;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
 }
 .cal-item.tone-in {
   background: color-mix(in srgb, var(--success) 14%, transparent);
@@ -1009,17 +1024,28 @@ table.table {
     min-height: 62px;
     padding: 3px;
   }
-  .cal-items {
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
   .cal-item {
-    padding: 0;
-    background: none !important;
+    padding: 1px 2px;
+    font-size: 0.6rem;
+    line-height: 1.15;
+    white-space: normal;
+    border-radius: 3px;
   }
-  .cal-amt,
-  .cal-more {
+  .cal-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: break-word;
+    -webkit-hyphens: auto;
+    hyphens: auto;
+  }
+  .cal-icon,
+  .cal-amt {
     display: none;
+  }
+  .cal-more {
+    font-size: 0.6rem;
   }
   .cal-totals {
     font-size: 0.62rem;

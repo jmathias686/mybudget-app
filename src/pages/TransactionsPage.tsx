@@ -68,6 +68,9 @@ export function TransactionsPage() {
   const byDay = new Map<string, Row[]>()
   for (const r of rows) byDay.set(r.t.date, [...(byDay.get(r.t.date) ?? []), r])
 
+  const titleOf = (t: Transaction) =>
+    t.description || category(t.categoryId)?.name || bucket(t.bucketId)?.name || (t.type === 'transfer' ? 'Transfer' : '')
+
   const renderRow = ({ t, entry, visible }: Row) => {
     const isUpcoming = !!entry && entry.date > today
     const icon = t.type === 'transfer' ? '↔️' : t.type === 'savings' ? bucketIcon(bucket(t.bucketId)) : categoryIcon(category(t.categoryId))
@@ -85,7 +88,7 @@ export function TransactionsPage() {
         <span className="tx-main">
           <span className="tx-title">
             {entry && <span title="Regular series">🔁 </span>}
-            {t.description || category(t.categoryId)?.name || bucket(t.bucketId)?.name}
+            {titleOf(t)}
           </span>
           <span className="tx-meta small muted">
             {t.type === 'transfer' ? (
@@ -131,7 +134,8 @@ export function TransactionsPage() {
         {
           key: r.t.id,
           icon: iconOf(r.t),
-          label: `${r.t.description} ${formatMoney(r.visible)}`,
+          title: titleOf(r.t),
+          label: `${titleOf(r.t)} ${formatMoney(r.visible)}${r.t.date > today ? ' (upcoming)' : ''}`,
           amount: r.visible,
           tone: r.t.type === 'income' ? 'in' : r.t.type === 'expense' ? 'out' : r.t.type === 'savings' ? 'save' : 'move',
           upcoming: r.t.date > today,

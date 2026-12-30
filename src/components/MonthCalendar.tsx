@@ -5,6 +5,8 @@ import type { ISODate, YearMonth } from '../domain/schema'
 export interface CalendarItem {
   key: string
   icon: string
+  title: string
+  /** Full description for the tooltip. */
   label: string
   amount: number
   tone: 'in' | 'out' | 'save' | 'move'
@@ -73,7 +75,10 @@ export function MonthCalendar({
               <span className="cal-items">
                 {list.slice(0, 3).map((x) => (
                   <span key={x.key} className={`cal-item tone-${x.tone} ${x.upcoming ? 'is-upcoming' : ''}`} title={x.label}>
-                    <span aria-hidden>{x.icon}</span>
+                    <span className="cal-icon" aria-hidden>
+                      {x.icon}
+                    </span>
+                    <span className="cal-title">{x.title}</span>
                     <span className="cal-amt">
                       {SIGN[x.tone]}
                       {formatMoneyShort(x.amount)}
