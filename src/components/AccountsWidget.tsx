@@ -10,10 +10,11 @@ import { bucketIcon } from './icons'
 import { Card, Progress } from './ui'
 
 export function AccountsWidget() {
-  const { household, actuals, allActuals, today } = useBudget()
-  const s = summariseAccounts(household, actuals, allActuals, today)
+  const b = useBudget()
+  const { household, actuals, allActuals, today } = b
+  const s = summariseAccounts(household, actuals, allActuals, today, { account: b.accountVisible, goal: b.goalVisible })
   const top = household.accounts
-    .filter((a) => !a.archived && a.kind !== 'credit')
+    .filter((a) => !a.archived && a.kind !== 'credit' && b.accountVisible(a))
     .map((a) => ({ a, money: s.balances.get(a.id) ?? 0 }))
     .sort((x, y) => y.money - x.money)
     .slice(0, 5)
@@ -48,13 +49,14 @@ export function AccountsWidget() {
 }
 
 export function SavingsWidget({ rows }: { rows: FyMonthRow[] }) {
-  const { household, actuals, allActuals, today } = useBudget()
-  const s = summariseAccounts(household, actuals, allActuals, today)
+  const b = useBudget()
+  const { household, actuals, allActuals, today } = b
+  const s = summariseAccounts(household, actuals, allActuals, today, { account: b.accountVisible, goal: b.goalVisible })
   const toDate = rows.filter((r) => r.month <= monthOf(today))
   const saved = totalFigures(toDate.map((r) => r.actual)).savings
   const planned = totalFigures(toDate.map((r) => r.plan)).savings
   const goals = household.buckets
-    .filter((g) => !g.archived && g.kind !== 'spending')
+    .filter((g) => !g.archived && g.kind !== 'spending' && b.goalVisible(g))
     .map((g) => ({ g, balance: goalBalance(g, actuals) }))
     .sort((x, y) => y.balance - x.balance)
     .slice(0, 4)

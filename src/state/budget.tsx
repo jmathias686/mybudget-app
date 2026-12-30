@@ -4,6 +4,7 @@ import { desiredSeries, loanSeries, repairRepayments, repaymentAnchor, repayment
 import { repaymentDates } from '../domain/mortgage'
 import { shouldRecord, takeSnapshot, withSnapshot } from '../domain/networth'
 import { createPlan } from '../domain/defaults'
+import { accountVisible, cleanFilters, filterPlan, goalVisible, isFiltering, matchesTransaction, type Filters } from '../domain/filters'
 import { buildSplitContext } from '../domain/projections'
 import { newId, nowISO, removeById, stamp, upsertById } from '../domain/records'
 import {
@@ -29,7 +30,9 @@ import {
   ledgerDocSchema,
   planDocSchema,
   SCHEMA_VERSION,
+  type Account,
   type Audit,
+  type Bucket,
   type HouseholdDoc,
   type LedgerDoc,
   type Loan,
@@ -64,6 +67,16 @@ interface BudgetApi {
   today: string
   scope: Scope
   setScope(scope: Scope): void
+  /** Account / category / goal filters shared by every tab (saved on this device). */
+  filters: Filters
+  setFilters(filters: Filters): void
+  filtering: boolean
+  /** The selected FY's plan, one-offs, occurrences and actuals narrowed to `filters` (person = `scope`, applied to amounts). */
+  filtered: { plan: PlanDoc; transactions: Transaction[]; scheduled: ScheduledEntry[]; actuals: Transaction[] }
+  matchesFilters(t: Transaction): boolean
+  /** Accounts / goals shown for the selected person and filters. */
+  accountVisible(a: Account): boolean
+  goalVisible(g: Bucket): boolean
   ctx: SplitContext
   me: Person | undefined
   /** One-off (ad-hoc) transactions / settlements recorded in the selected FY. */
@@ -148,6 +161,7 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [scope, setScopeState] = useState<Scope>(() => loadPrefs().scope ?? { kind: 'household' })
+  const [filters, setFiltersState] = useState<Partial<Filters> | undefined>(() => loadPrefs().filters)
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
@@ -238,6 +252,18 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
     const ctx = buildSplitContext(household, plan, data.fy)
     const validScope: Scope =
       scope.kind === 'person' && !household.people.some((p) => p.id === scope.personId) ? { kind: 'household' } : scope
+    const splitsOn = household.settings.trackSplits !== false
+    const validFilters = cleanFilters(filters, household)
+    const filtering = isFiltering(validFilters)
+    const matches = (t: Transaction) => !filtering || matchesTransaction(t, validFilters, household)
+    const filtered = filtering
+      ? {
+          plan: filterPlan(plan, validFilters, household),
+          transactions: transactions.filter(matches),
+          scheduled: scheduled.filter((e) => matches(e.tx)),
+          actuals: actuals.filter(matches),
+        }
+      : { plan, transactions, scheduled, actuals }
     const touch = () => ({ actor, now: nowISO() })
     const freezeIfPaidByPerson = <T extends { ownership: Transaction['ownership']; paidBy?: string }>(item: T): T =>
       item.paidBy && item.paidBy !== 'joint' ? { ...item, ownership: freezeOwnership(item.ownership, ctx) } : item
@@ -259,6 +285,16 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
         setScopeState(s)
         savePrefs({ scope: s })
       },
+      filters: validFilters,
+      setFilters: (f) => {
+        setFiltersState(f)
+        savePrefs({ filters: f })
+      },
+      filtering,
+      filtered,
+      matchesFilters: matches,
+      accountVisible: (a) => accountVisible(a, validFilters, validScope, splitsOn),
+      goalVisible: (g) => goalVisible(g, validFilters, validScope, splitsOn),
       ctx,
       me,
       transactions,
@@ -462,7 +498,7 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
           const next = await backend.update(docPath.snapshots, snapshotsDocSchema, (cur) => withSnapshot(cur, monthOf(today), snap))
           setData((d) => (d ? { ...d, snapshots: next } : d))
         }),
-      splitsOn: household.settings.trackSplits !== false,
+      splitsOn,
 
       exportAll: () => ({
         exportedAt: new Date().toISOString(),
@@ -472,7 +508,7 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
         snapshots: data.snapshots,
       }),
     }
-  }, [data, today, scope, me, saving, error, run, actor, updateLedger, updatePlan, backend, setAutoLockMinutes])
+  }, [data, today, scope, filters, me, saving, error, run, actor, updateLedger, updatePlan, backend, setAutoLockMinutes])
 
   // Record a net-worth snapshot about once a week (silently; failures are ignored).
   const autoRecorded = useRef(false)

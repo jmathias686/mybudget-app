@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { EntryForm } from '../components/EntryForm'
+import { FilterButton } from '../components/Filters'
 import { bucketIcon, categoryIcon } from '../components/icons'
 import { MoneyInput } from '../components/inputs'
 import { LoanRepaymentCheck } from '../components/LoanRepaymentCheck'
@@ -7,6 +8,7 @@ import { PlanRollover } from '../components/PlanRollover'
 import { SeriesDetail } from '../components/SeriesDetail'
 import { Card, EmptyState, Money, Segmented, Stat } from '../components/ui'
 import { dayNumber, formatDate } from '../domain/dates'
+import { matchesSeries } from '../domain/filters'
 import { collapseChains, summariseSeries, type SeriesSummary } from '../domain/insights'
 import { formatMoney, formatPct, parseMoney, sum } from '../domain/money'
 import { investedBy } from '../domain/projections'
@@ -83,7 +85,7 @@ function NeedsConfirming({ summaries }: { summaries: SeriesSummary[] }) {
 
 export function RecurringPage() {
   const b = useBudget()
-  const { household, plans, fy, today, scope, ctx } = b
+  const { household, plans, fy, today, scope, ctx, filters } = b
   const [type, setType] = useState<TypeFilter>('all')
   const [status, setStatus] = useState<StatusFilter>('current')
   const [sort, setSort] = useState<Sort>('next')
@@ -92,7 +94,10 @@ export function RecurringPage() {
   const [open, setOpen] = useState<SeriesSummary | null>(null)
   const [adding, setAdding] = useState(false)
 
-  const allSummaries = useMemo(() => summariseSeries(plans, fy, household, today), [plans, fy, household, today])
+  const allSummaries = useMemo(
+    () => summariseSeries(plans, fy, household, today).filter((s) => matchesSeries(s.kind, s.item, filters, household)),
+    [plans, fy, household, today, filters],
+  )
   const summaries = useMemo(() => collapseChains(allSummaries, today), [allSummaries, today])
   const scoped = (s: SeriesSummary, v: number) => scopedAmount(v, seriesOwnership(s.kind, s.item), scope, ctx)
 
@@ -238,6 +243,7 @@ export function RecurringPage() {
               <option value="cost">Sort: biggest cost</option>
               <option value="name">Sort: name</option>
             </select>
+            <FilterButton label="Account & category" />
             <Segmented
               label="View"
               value={view}

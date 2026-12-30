@@ -6,6 +6,7 @@ import { AllocationForm, TransferForm } from '../components/forms'
 import { bucketIcon, categoryIcon } from '../components/icons'
 import { Card, EmptyState, Modal, Money, PayerChip, Progress, Stat } from '../components/ui'
 import { flowFor, goalBalance, isLiability, summariseAccounts } from '../domain/accounts'
+import { NO_ACCOUNT } from '../domain/filters'
 import { formatDate, monthLabel, monthOf } from '../domain/dates'
 import { formatMoney, sum } from '../domain/money'
 import { amountInMonth, FREQUENCY_LABELS, nextOccurrence } from '../domain/recurrence'
@@ -15,8 +16,9 @@ import { useBudget } from '../state/budget'
 /** Per person: planned "spendable" budget this month vs their own one-off spending. */
 function useSpendable(month: string) {
   const b = useBudget()
-  const { household, plan, transactions } = b
-  return household.people.map((p) => {
+  const { household, plan, transactions, scope } = b
+  const people = household.people.filter((p) => scope.kind === 'household' || (scope.kind === 'person' && scope.personId === p.id))
+  return people.map((p) => {
     const budgetIds = new Set(
       household.buckets.filter((x) => x.kind === 'spending' && x.ownership.type === 'personal' && x.ownership.personId === p.id).map((x) => x.id),
     )
@@ -119,9 +121,10 @@ function AccountDetail({ account, onClose }: { account: Account; onClose: () => 
 
 export function AccountsPage() {
   const b = useBudget()
-  const { household, actuals, allActuals, today, plan } = b
+  const { household, actuals, allActuals, today, plan, scope } = b
   const month = monthOf(today)
-  const summary = summariseAccounts(household, actuals, allActuals, today)
+  const summary = summariseAccounts(household, actuals, allActuals, today, { account: b.accountVisible, goal: b.goalVisible })
+  const narrowed = b.filters.accountIds.length > 0 || scope.kind !== 'household'
   const spendable = useSpendable(month)
   const [open, setOpen] = useState<Account | null>(null)
   const [adding, setAdding] = useState(false)
@@ -134,7 +137,17 @@ export function AccountsPage() {
     const flows = actuals.filter((t) => monthOf(t.date) === month).map((t) => flowFor(id, t, household))
     return { inflow: sum(flows.filter((f) => f > 0)), outflow: Math.abs(sum(flows.filter((f) => f < 0))) }
   }
-  const goalTransfers = plan.allocations.filter((a) => household.buckets.find((x) => x.id === a.bucketId)?.kind !== 'spending')
+  /** Scheduled money movements touching an account in view (or naming none, unless accounts are filtered). */
+  const touchesShown = (ids: Array<string | undefined>) => {
+    const named = ids.map((id) => household.accounts.find((a) => a.id === id)).filter((a): a is Account => !!a)
+    return named.length === 0 ? b.filters.accountIds.length === 0 || b.filters.accountIds.includes(NO_ACCOUNT) : named.some(b.accountVisible)
+  }
+  const transfers = (plan.transfers ?? []).filter((t) => touchesShown([t.fromAccountId, t.toAccountId]))
+  const goalTransfers = plan.allocations.filter((a) => {
+    const goal = household.buckets.find((x) => x.id === a.bucketId)
+    return goal?.kind !== 'spending' && touchesShown([a.accountId, goal?.accountId])
+  })
+  const visibleAccounts = household.accounts.filter((a) => !a.archived && b.accountVisible(a))
 
   return (
     <>
@@ -155,9 +168,14 @@ export function AccountsPage() {
         <Stat label="Investments" value={<Money cents={summary.investments} />} sub="Managed funds, shares & investment" />
         <Stat label="Credit cards" value={<Money cents={summary.creditOwed} />} sub="Owed" />
         <Stat label="Net position" value={<Money cents={summary.cash + summary.investments - summary.creditOwed} tone />} sub="Excludes the mortgage" />
-        <Stat label="Saved in goals" value={<Money cents={summary.goalsSaved} />} sub="Across all savings & investment goals" />
+        <Stat
+          label="Saved in goals"
+          value={<Money cents={summary.goalsSaved} />}
+          sub={narrowed ? 'Goals in this view' : 'Across all savings & investment goals'}
+        />
       </div>
 
+      {spendable.length > 0 && (
       <Card title={`Spendable – ${monthLabel(month, 'long')}`}>
         {spendable.every((s) => s.budget === 0) ? (
           <EmptyState title="No spending budgets planned">
@@ -182,13 +200,16 @@ export function AccountsPage() {
           </div>
         )}
       </Card>
+      )}
 
-      <Card title="Your accounts">
+      <Card title={narrowed ? 'Accounts in this view' : 'Your accounts'}>
         {household.accounts.filter((a) => !a.archived).length === 0 ? (
           <EmptyState title="No accounts yet" />
+        ) : visibleAccounts.length === 0 ? (
+          <EmptyState title="No accounts match the filters" />
         ) : (
           owners.map(([owner]) => {
-            const list = household.accounts.filter((a) => !a.archived && ownerOf(a) === owner)
+            const list = visibleAccounts.filter((a) => ownerOf(a) === owner)
             if (list.length === 0) return null
             return (
               <div key={owner}>
@@ -231,11 +252,11 @@ export function AccountsPage() {
       <ForecastCard />
 
       <Card title="Scheduled transfers">
-        {(plan.transfers ?? []).length + goalTransfers.length === 0 ? (
+        {transfers.length + goalTransfers.length === 0 ? (
           <EmptyState title="No scheduled transfers">E.g. sweep pay into the offset each fortnight, or invest monthly into a managed fund.</EmptyState>
         ) : (
           <>
-            {(plan.transfers ?? []).map((t) => {
+            {transfers.map((t) => {
               const next = nextOccurrence(t.schedule, today)
               return (
                 <button key={t.id} className="plan-row" onClick={() => setEditingTransfer(t)}>

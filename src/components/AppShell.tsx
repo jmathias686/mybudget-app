@@ -5,6 +5,7 @@ import type { Scope } from '../domain/splits'
 import { useBudget } from '../state/budget'
 import { useSession, useUnlocked } from '../state/session'
 import { EntryForm } from './EntryForm'
+import { ActiveFilters, FilterButton } from './Filters'
 import { Alert } from './ui'
 
 const NAV = [
@@ -80,7 +81,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
           </select>
           <select
-            className="input"
+            className="input hide-mobile"
             style={{ width: 'auto' }}
             aria-label="Show amounts for"
             value={scopeKey(b.scope)}
@@ -94,6 +95,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
             <option value="joint">{b.splitsOn ? 'Joint only' : 'Shared'}</option>
           </select>
+          <FilterButton />
           <span className="spacer" />
           {b.saving && <span className="spinner" aria-label="Saving" />}
           <button className="btn btn-primary" onClick={() => setAdding(true)}>
@@ -104,6 +106,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </header>
         <main className="content">
+          <ActiveFilters />
           {b.error && !adding && (
             <Alert>
               {b.error}{' '}

@@ -53,7 +53,14 @@ export interface AccountsSummary {
   goalsSaved: Cents
 }
 
-export function summariseAccounts(household: HouseholdDoc, actuals: Transaction[], allActuals: Transaction[], today: ISODate): AccountsSummary {
+/** Balances for every account; totals only over the `visible` accounts and goals (default: all). */
+export function summariseAccounts(
+  household: HouseholdDoc,
+  actuals: Transaction[],
+  allActuals: Transaction[],
+  today: ISODate,
+  visible: { account?: (a: Account) => boolean; goal?: (g: Bucket) => boolean } = {},
+): AccountsSummary {
   const balances = new Map<string, Cents>()
   let cash = 0
   let investments = 0
@@ -61,12 +68,13 @@ export function summariseAccounts(household: HouseholdDoc, actuals: Transaction[
   for (const a of household.accounts.filter((x) => !x.archived)) {
     const money = accountMoney(a, household, allActuals, today)
     balances.set(a.id, money)
+    if (visible.account && !visible.account(a)) continue
     if (CASH_KINDS.includes(a.kind)) cash += money
     else if (INVESTMENT_KINDS.includes(a.kind)) investments += money
     else if (isLiability(a) && money < 0) creditOwed -= money
   }
   const goalsSaved = household.buckets
-    .filter((b) => !b.archived && b.kind !== 'spending')
+    .filter((b) => !b.archived && b.kind !== 'spending' && (!visible.goal || visible.goal(b)))
     .reduce((s, b) => s + goalBalance(b, actuals), 0)
   return { balances, cash, investments, creditOwed, goalsSaved }
 }

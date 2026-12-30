@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import type { PasswordCheck } from '../crypto/passwordPolicy'
 import { JOINT_COLOUR } from '../domain/defaults'
 import { formatMoney } from '../domain/money'
@@ -149,7 +150,8 @@ export function Modal({
     ref.current?.querySelector<HTMLElement>('input, select, textarea, button')?.focus()
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
-  return (
+  // Portal: a modal opened from the sticky top bar would otherwise be clipped by its backdrop-filter.
+  return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref}>
         <div className="modal-header">
@@ -161,7 +163,8 @@ export function Modal({
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-footer">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

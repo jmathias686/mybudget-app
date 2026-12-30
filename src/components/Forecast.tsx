@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { summariseAccounts } from '../domain/accounts'
+import { CASH_KINDS, summariseAccounts } from '../domain/accounts'
 import { addDays, addMonthsClamped, formatDate } from '../domain/dates'
 import { cashFlowForecast, forecastEntries, type Forecast } from '../domain/forecast'
 import { formatMoney } from '../domain/money'
@@ -25,11 +25,15 @@ function useForecast(months: number): Forecast {
 export function ForecastWarnings() {
   const b = useBudget()
   const f = useForecast(3)
-  if (f.warnings.length === 0) return null
+  const warnings = f.warnings.filter((w) => {
+    const a = b.household.accounts.find((x) => x.id === w.accountId)
+    return !a || b.accountVisible(a)
+  })
+  if (warnings.length === 0) return null
   const name = (id: string) => b.household.accounts.find((a) => a.id === id)?.name ?? 'An account'
   return (
     <Alert kind="warn">
-      {f.warnings.map((w) => `${name(w.accountId)} is projected to go below $0 on ${formatDate(w.date)} (${formatMoney(w.balance, { cents: false })})`).join(' · ')}
+      {warnings.map((w) => `${name(w.accountId)} is projected to go below $0 on ${formatDate(w.date)} (${formatMoney(w.balance, { cents: false })})`).join(' · ')}
       {' – '}
       <Link to="/accounts">see forecast</Link>
     </Alert>
@@ -43,15 +47,20 @@ export function ForecastCard() {
   const [horizon, setHorizon] = useState<Horizon>('6')
   const [accountId, setAccountId] = useState('')
   const f = useForecast(HORIZONS[horizon])
-  const accounts = household.accounts.filter((a) => !a.archived)
+  const accounts = household.accounts.filter((a) => !a.archived && b.accountVisible(a))
+  const shown = new Set(accounts.map((a) => a.id))
+  const cashIds = accounts.filter((a) => CASH_KINDS.includes(a.kind)).map((a) => a.id)
   const name = (id: string) => accounts.find((a) => a.id === id)?.name ?? '?'
-  const data = f.points.map((p) => ({
+  const points = f.points.map((p) => ({ ...p, totalCash: cashIds.reduce((s, id) => s + (p.byAccount[id] ?? 0), 0) }))
+  const warnings = f.warnings.filter((w) => shown.has(w.accountId))
+  const highlighted = shown.has(accountId) ? accountId : ''
+  const data = points.map((p) => ({
     label: formatDate(p.date).replace(/ \d{4}$/, ''),
     total: p.totalCash,
-    account: accountId ? p.byAccount[accountId] : undefined,
+    account: highlighted ? p.byAccount[highlighted] : undefined,
   }))
-  const end = f.points.at(-1)
-  const start = f.points[0]
+  const end = points.at(-1)
+  const start = points[0]
 
   return (
     <Card
@@ -69,14 +78,14 @@ export function ForecastCard() {
         />
       }
     >
-      {f.warnings.length > 0 && (
+      {warnings.length > 0 && (
         <Alert kind="warn">
-          {f.warnings.map((w) => `${name(w.accountId)} drops below $0 on ${formatDate(w.date)} (${formatMoney(w.balance, { cents: false })})`).join(' · ')}.
+          {warnings.map((w) => `${name(w.accountId)} drops below $0 on ${formatDate(w.date)} (${formatMoney(w.balance, { cents: false })})`).join(' · ')}.
           Move a transfer earlier or top it up.
         </Alert>
       )}
       <div className="row small" style={{ margin: '8px 0' }}>
-        <select className="input" style={{ width: 'auto' }} aria-label="Highlight account" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+        <select className="input" style={{ width: 'auto' }} aria-label="Highlight account" value={highlighted} onChange={(e) => setAccountId(e.target.value)}>
           <option value="">Total cash only</option>
           {accounts.map((a) => (
             <option key={a.id} value={a.id}>
@@ -91,7 +100,7 @@ export function ForecastCard() {
           </span>
         )}
       </div>
-      <ForecastChart data={data} accountName={accountId ? name(accountId) : undefined} />
+      <ForecastChart data={data} accountName={highlighted ? name(highlighted) : undefined} />
       <div className="table-wrap">
         <table className="table">
           <thead>

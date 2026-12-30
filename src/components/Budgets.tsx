@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { addMonthsYM, monthLabel, monthOf } from '../domain/dates'
+import { filtersWhat } from '../domain/filters'
 import { budgetStatuses, safeToSpend } from '../domain/insights'
 import { formatMoney, parseMoney } from '../domain/money'
 import { actualMonth } from '../domain/projections'
@@ -15,8 +16,11 @@ function useBudgetStatuses() {
   const b = useBudget()
   const month = monthOf(b.today)
   return useMemo(
-    () => (b.months.includes(month) ? budgetStatuses(b.plan.categoryBudgets ?? {}, b.transactions, b.scheduled, month, b.today) : []),
-    [b.plan, b.transactions, b.scheduled, month, b.today, b.months],
+    () =>
+      b.months.includes(month)
+        ? budgetStatuses(b.filtered.plan.categoryBudgets ?? {}, b.filtered.transactions, b.filtered.scheduled, month, b.today)
+        : [],
+    [b.filtered, month, b.today, b.months],
   )
 }
 
@@ -130,10 +134,11 @@ export function CategoryBudgetsEditor() {
 export function SafeToSpendStat() {
   const b = useBudget()
   const s = useMemo(
-    () => safeToSpend(b.transactions, b.scheduled, b.household, b.today, b.scope, b.ctx),
-    [b.transactions, b.scheduled, b.household, b.today, b.scope, b.ctx],
+    () => safeToSpend(b.filtered.transactions, b.filtered.scheduled, b.household, b.today, b.scope, b.ctx),
+    [b.filtered, b.household, b.today, b.scope, b.ctx],
   )
-  if (!b.months.includes(s.month)) return null
+  // Income isn't in a category/goal filter, so "left to spend" would be meaningless.
+  if (!b.months.includes(s.month) || filtersWhat(b.filters)) return null
   return (
     <Stat
       label="Safe to spend"
@@ -143,8 +148,10 @@ export function SafeToSpendStat() {
           <>
             ≈ {formatMoney(s.perDay, { cents: false })}/day for {s.daysLeft} days · after {formatMoney(s.billsDue, { cents: false })} bills still due
           </>
-        ) : (
+        ) : s.safe < 0 ? (
           'Bills, savings and spending are more than this month’s income'
+        ) : (
+          'Nothing left to spend this month'
         )
       }
     />

@@ -1,9 +1,12 @@
+import type { Filters } from '../domain/filters'
 import type { Scope } from '../domain/splits'
 
 /** Non-sensitive UI preferences only – never financial data or secrets. */
 interface Prefs {
   lastUsername?: string
   scope?: Scope
+  /** Account / category / goal filters (ids only). */
+  filters?: Filters
   /** Transactions page: include recurring occurrences (default: one-off entries only). */
   includeRecurring?: boolean
   transactionsView?: 'list' | 'calendar'

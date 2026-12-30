@@ -38,7 +38,8 @@ function variance(actual: number, plan: number) {
 
 export function DashboardPage() {
   const b = useBudget()
-  const { household, plan, actuals, fy, scope, ctx, months, today } = b
+  const { household, fy, scope, ctx, months, today } = b
+  const { plan, actuals } = b.filtered
   const currentMonth = monthOf(today)
   const rows = useMemo(() => fySeries(plan, actuals, household, fy, scope, ctx), [plan, actuals, household, fy, scope, ctx])
   const [occurrence, setOccurrence] = useState<ScheduledEntry | null>(null)
@@ -79,7 +80,7 @@ export function DashboardPage() {
   ]
 
   const horizon = addDays(today, 14)
-  const upcoming = b.scheduled
+  const upcoming = b.filtered.scheduled
     .filter((e) => !e.skipped && e.date >= today && e.date <= horizon)
     .map((e) => ({ e, amount: scopedAmount(e.amount, e.tx.ownership, scope, ctx) }))
     .filter((u) => u.amount !== 0)

@@ -79,7 +79,9 @@ function GridHead({ months, first }: { months: YearMonth[]; first: string }) {
 
 export function PlanPage() {
   const b = useBudget()
-  const { household, plan, months, scope, ctx, today } = b
+  const { household, months, scope, ctx, today } = b
+  const plan = b.filtered.plan
+  const narrowed = b.filtering || scope.kind !== 'household'
   const [editing, setEditing] = useState<
     | { kind: 'income'; item?: IncomeSource }
     | { kind: 'recurring'; item?: RecurringItem }
@@ -96,6 +98,11 @@ export function PlanPage() {
 
   const lineValues = (line: { amount: number; schedule: Schedule; overrides?: Record<string, number> }, ownership: RecurringItem['ownership']) =>
     months.map((m) => scopedAmount(amountInMonth(line, m), ownership, scope, ctx))
+  // In a person / joint view, hide lines with nothing for them (like regular expenses below).
+  const incomes = plan.incomes.filter(
+    (i) => scope.kind === 'household' || sum(lineValues({ ...i, amount: i.netAmount }, { type: 'personal', personId: i.personId })) !== 0,
+  )
+  const allocations = plan.allocations.filter((a) => scope.kind === 'household' || sum(lineValues(a, a.ownership)) !== 0)
   const highlightIdx = (s: Schedule) => {
     const extra = extraMonths(s, months)
     return new Set(months.map((m, i) => (extra.has(m) ? i : -1)).filter((i) => i >= 0))
@@ -190,10 +197,10 @@ export function PlanPage() {
           </dl>
         </Card>
         <Card title="Income">
-          {plan.incomes.length === 0 ? (
-            <EmptyState title="No income yet" />
+          {incomes.length === 0 ? (
+            <EmptyState title={narrowed ? 'No income in this view' : 'No income yet'} />
           ) : (
-            plan.incomes.map((inc) =>
+            incomes.map((inc) =>
               listRow(
                 inc.id,
                 '💼',
@@ -232,10 +239,10 @@ export function PlanPage() {
           )}
         </Card>
         <Card title="Savings & spending">
-          {plan.allocations.length === 0 ? (
-            <EmptyState title="No allocations yet" />
+          {allocations.length === 0 ? (
+            <EmptyState title={narrowed ? 'No savings in this view' : 'No allocations yet'} />
           ) : (
-            plan.allocations.map((a) => {
+            allocations.map((a) => {
               const bucket = household.buckets.find((x) => x.id === a.bucketId)
               return listRow(
                 a.id,
@@ -299,14 +306,14 @@ export function PlanPage() {
       </Card>
 
       <Card title="Income & pay cycles">
-        {plan.incomes.length === 0 ? (
-          <EmptyState title="No income yet">Add each person’s pay – weekly, fortnightly or monthly.</EmptyState>
+        {incomes.length === 0 ? (
+          <EmptyState title={narrowed ? 'No income in this view' : 'No income yet'}>{!narrowed && 'Add each person’s pay – weekly, fortnightly or monthly.'}</EmptyState>
         ) : (
           <div className="table-wrap">
             <table className="table">
               <GridHead months={months} first="Source" />
               <tbody>
-                {plan.incomes.map((i) => (
+                {incomes.map((i) => (
                   <GridRow
                     key={i.id}
                     onClick={() => setEditing({ kind: 'income', item: i })}
@@ -370,14 +377,16 @@ export function PlanPage() {
       <CategoryBudgetsEditor />
 
       <Card title="Savings & spending allocations">
-        {plan.allocations.length === 0 ? (
-          <EmptyState title="No allocations yet">Plan monthly amounts into buckets like Emergency fund, Travel or Spendable.</EmptyState>
+        {allocations.length === 0 ? (
+          <EmptyState title={narrowed ? 'No savings in this view' : 'No allocations yet'}>
+            {!narrowed && 'Plan monthly amounts into buckets like Emergency fund, Travel or Spendable.'}
+          </EmptyState>
         ) : (
           <div className="table-wrap">
             <table className="table">
               <GridHead months={months} first="Bucket" />
               <tbody>
-                {plan.allocations.map((a) => {
+                {allocations.map((a) => {
                   const bucket = household.buckets.find((x) => x.id === a.bucketId)
                   return (
                     <GridRow

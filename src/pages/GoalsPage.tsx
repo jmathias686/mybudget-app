@@ -139,7 +139,8 @@ export function GoalsPage() {
   const { household, plan, months, actuals, ctx, today } = b
   const [editing, setEditing] = useState<Bucket | 'new' | null>(null)
   const [showArchived, setShowArchived] = useState(false)
-  const buckets = household.buckets.filter((x) => showArchived || !x.archived)
+  const buckets = household.buckets.filter((x) => (showArchived || !x.archived) && b.goalVisible(x))
+  const hiddenByFilters = household.buckets.some((x) => (showArchived || !x.archived) && !b.goalVisible(x))
   const loanFor = (accountId?: string) => household.loans.find((l) => !l.archived && accountId && l.offsetAccountIds.includes(accountId))
 
   return (
@@ -152,7 +153,11 @@ export function GoalsPage() {
       </div>
       {buckets.length === 0 ? (
         <Card>
-          <EmptyState title="No goals yet">Create a goal for anything you’re saving towards.</EmptyState>
+          {hiddenByFilters ? (
+            <EmptyState title="No goals match the filters" />
+          ) : (
+            <EmptyState title="No goals yet">Create a goal for anything you’re saving towards.</EmptyState>
+          )}
         </Card>
       ) : (
         <div className="grid grid-2">

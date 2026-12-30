@@ -5,6 +5,7 @@ import { Card, EmptyState, Money, Progress, Stat } from '../components/ui'
 import { goalBalance } from '../domain/accounts'
 import { createPlan, GROUP_COLOURS } from '../domain/defaults'
 import { fyLabel, monthLabel, monthOf } from '../domain/dates'
+import { filterPlan } from '../domain/filters'
 import { compareMonths, projectEofy } from '../domain/insights'
 import { formatMoney, formatPct } from '../domain/money'
 import { netWorthOf, netWorthSeries, takeSnapshot } from '../domain/networth'
@@ -23,18 +24,29 @@ function delta(current: number, base: number) {
 
 export function InsightsPage() {
   const b = useBudget()
-  const { household, plan, plans, fy, months, actuals, allActuals, transactions, scheduled, today, scope, ctx } = b
+  const { household, plans, fy, months, allActuals, today, scope, ctx, filters, matchesFilters } = b
+  const { plan, actuals, transactions, scheduled } = b.filtered
+  const narrowed = b.filtering || scope.kind !== 'household'
   const currentMonth = monthOf(today)
   const lastMonth = months.includes(currentMonth) ? currentMonth : currentMonth > months[11] ? months[11] : months[0]
   const [month, setMonth] = useState(lastMonth)
 
   const rows = useMemo(() => fySeries(plan, actuals, household, fy, scope, ctx), [plan, actuals, household, fy, scope, ctx])
   const prevRows = useMemo(
-    () => fySeries(plans[fy - 1] ?? createPlan(fy - 1), allActuals, household, fy - 1, scope, ctx).slice(-3),
-    [plans, allActuals, household, fy, scope, ctx],
+    () =>
+      fySeries(
+        filterPlan(plans[fy - 1] ?? createPlan(fy - 1), filters, household),
+        allActuals.filter(matchesFilters),
+        household,
+        fy - 1,
+        scope,
+        ctx,
+      ).slice(-3),
+    [plans, allActuals, household, fy, scope, ctx, filters, matchesFilters],
   )
   const comparison = compareMonths(rows, month, prevRows).slice(0, 12)
-  const goalBalances = useMemo(() => new Map(household.buckets.map((g) => [g.id, goalBalance(g, actuals)])), [household, actuals])
+  // Goal balances always include every saving, whatever the filters.
+  const goalBalances = useMemo(() => new Map(household.buckets.map((g) => [g.id, goalBalance(g, b.actuals)])), [household, b.actuals])
   const eofy = useMemo(
     () => projectEofy(plan, household, months, transactions, scheduled, goalBalances, today, scope, ctx),
     [plan, household, months, transactions, scheduled, goalBalances, today, scope, ctx],
@@ -61,7 +73,7 @@ export function InsightsPage() {
     <>
       <div className="page-header">
         <h1>Insights</h1>
-        <span className="muted small">{fyLabel(fy)} · {scope.kind === 'household' ? 'Household' : 'Filtered view'}</span>
+        <span className="muted small">{fyLabel(fy)} · {narrowed ? 'Filtered view' : 'Household'}</span>
       </div>
 
       <Card title={`End of ${fyLabel(fy)} projection`} actions={<span className="muted small">Actual to date + plan for the rest</span>}>
@@ -202,7 +214,7 @@ export function InsightsPage() {
         <NetWorthChart data={netWorth} />
         <p className="small muted">
           Balances are recorded automatically about once a week; history starts from the first snapshot. Keep account and loan balances up to
-          date for accuracy.
+          date for accuracy.{narrowed && ' Net worth always covers the whole household.'}
         </p>
       </Card>
     </>

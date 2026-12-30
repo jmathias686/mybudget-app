@@ -41,8 +41,23 @@ Desktop (≥ 900px)                                   Mobile (< 900px)
 └────────────┴───────────────────────────────────┘  └──────────────────────────┘
 ```
 
-* **Top bar**: financial-year selector, **scope switcher** (Household / each person / Joint) that filters every screen, quick-add, lock.
+* **Top bar**: financial-year selector, **scope switcher** (Household / each person / Joint) that filters every screen,
+  **Filters** button, quick-add, lock. On phones the scope switcher moves into the Filters panel and the button shows who is
+  selected ("All", "Alex", …) plus a count of active filters, so the bar stays on one row.
 * **Colours**: each person has a colour (e.g. Alex = blue, Sam = orange); **Joint = teal**. Used on chips, chart series and row accents.
+
+### Filters (all tabs)
+* Panel (top-bar button, or "Account & category" on Transactions / Recurring) with tap-to-toggle chips: **Person** (same as the
+  scope switcher), **Accounts & cards** grouped by owner (plus *No account set*), **Categories** by group, and **Goals**.
+  Changes apply straight away and are remembered on the device (`prefs.filters`, ids only).
+* Matching: an entry matches an account if money leaves **or** arrives there (transfers, savings into a goal's account); it matches
+  categories/goals if it's for any selected one; account and category/goal filters combine with AND. The person filter works as
+  before (scoped amounts), and now also limits Accounts and Goals to that person's (and, with splits on, the shared) ones.
+* A strip under the top bar lists active filters with ✕ to remove each and *Clear all*, plus a note on tabs where some filters
+  don't apply. Applied on Dashboard, Transactions (list & calendar), Recurring, Plan, Insights (account, category, goal),
+  Accounts (account → which accounts, totals, forecast and transfers are shown) and Goals (account → held in, goal).
+  Not applied: Mortgage, Shared (who-owes-whom must use everything), Settings, account balances, goal balances and net worth.
+* *Safe to spend* is hidden while a category/goal filter is on (income isn't in the filter, so the figure would be meaningless).
 
 ## Screens
 
@@ -71,7 +86,7 @@ Charts:
 | Upcoming | List | Next 14 days of bills and pay days from schedules |
 
 ### Transactions
-* Filters: month, type, person/joint, category, account, text search.
+* Filters: month, type and text search on the page; person, account, category and goal via the global Filters.
 * Rows grouped by date: description, category chip, account, payer avatar, **Joint 50/50** badge, amount (red/green).
 * **List / Calendar** switch (remembered per device). The calendar is a Monday-first month grid with every entry on its date –
   one-offs and recurring, including upcoming ones (faded) – showing each entry's icon, name and amount, coloured by type

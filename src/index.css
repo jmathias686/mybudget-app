@@ -164,6 +164,10 @@ a {
   text-align: center;
 }
 
+.show-mobile {
+  display: none;
+}
+
 @media (max-width: 900px) {
   .shell {
     grid-template-columns: 1fr;
@@ -197,6 +201,9 @@ a {
   }
   .hide-mobile {
     display: none !important;
+  }
+  .show-mobile {
+    display: inline;
   }
 }
 
@@ -1050,6 +1057,71 @@ table.table {
   .cal-totals {
     font-size: 0.62rem;
   }
+}
+.is-filtering {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.count-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: var(--primary);
+  color: var(--primary-contrast);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: -6px;
+}
+.filter-chip {
+  gap: 4px;
+  padding-right: 2px;
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+}
+.filter-chip button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0 6px;
+  border-radius: 99px;
+}
+.filter-chip button:hover {
+  background: var(--surface-2);
+}
+.filter-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.filter-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.filter-section h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.filter-group-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
 }
 @keyframes spin {
   to {

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { EntryForm } from '../components/EntryForm'
+import { FilterButton } from '../components/Filters'
 import { bucketIcon, categoryIcon } from '../components/icons'
 import { MonthCalendar, type CalendarItem } from '../components/MonthCalendar'
 import { OccurrenceDialog } from '../components/OccurrenceDialog'
@@ -20,7 +21,6 @@ export function TransactionsPage() {
   const { household, months, scope, ctx, today } = b
   const [month, setMonth] = useState<string>(() => (months.includes(monthOf(today)) ? monthOf(today) : 'all'))
   const [type, setType] = useState<TransactionType | 'all'>('all')
-  const [categoryId, setCategoryId] = useState('all')
   const [query, setQuery] = useState('')
   const [includeRecurring, setIncludeRecurring] = useState(() => loadPrefs().includeRecurring ?? false)
   const [showUpcoming, setShowUpcoming] = useState(false)
@@ -40,8 +40,8 @@ export function TransactionsPage() {
 
   const isCal = view === 'calendar'
   const candidates: Array<Omit<Row, 'visible'>> = [
-    ...b.transactions.map((t) => ({ t })),
-    ...b.scheduled
+    ...b.filtered.transactions.map((t) => ({ t })),
+    ...b.filtered.scheduled
       .filter((e) =>
         isCal ? !e.skipped : includeRecurring && (showUpcoming || e.date <= today) && (showSkipped || !e.skipped),
       )
@@ -51,7 +51,6 @@ export function TransactionsPage() {
   const rows: Row[] = candidates
     .filter(({ t }) => shownMonth === 'all' || monthOf(t.date) === shownMonth)
     .filter(({ t }) => type === 'all' || t.type === type)
-    .filter(({ t }) => categoryId === 'all' || t.categoryId === categoryId)
     .filter(({ t }) => !q || `${t.description} ${t.notes ?? ''} ${category(t.categoryId)?.name ?? ''}`.toLowerCase().includes(q))
     .map((r) => ({ ...r, visible: r.t.type === 'transfer' ? r.t.amount : scopedAmount(r.t.amount, r.t.ownership, scope, ctx) }))
     .filter((r) => r.visible !== 0)
@@ -201,15 +200,8 @@ export function TransactionsPage() {
             <option value="savings">Savings</option>
             <option value="transfer">Transfers</option>
           </select>
-          <select className="input" aria-label="Category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-            <option value="all">All categories</option>
-            {household.categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.group} › {c.name}
-              </option>
-            ))}
-          </select>
           <input className="input" type="search" placeholder="Search…" aria-label="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <FilterButton label="Account & category" />
         </div>
         {isCal ? (
           <p className="small muted" style={{ margin: '10px 0 0' }}>
