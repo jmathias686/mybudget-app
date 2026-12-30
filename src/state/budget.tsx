@@ -1,8 +1,21 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { fyMonths, fyOf, monthOf, todayISO } from '../domain/dates'
+import { fyMonths, fyOf, fyRange, monthOf, todayISO } from '../domain/dates'
 import { createPlan } from '../domain/defaults'
 import { buildSplitContext } from '../domain/projections'
-import { removeById, stamp, upsertById } from '../domain/records'
+import { newId, nowISO, removeById, stamp, upsertById } from '../domain/records'
+import {
+  copyPlan,
+  deleteSeries,
+  endSeriesBefore,
+  linkKey,
+  scheduledEntries,
+  setOccurrenceException,
+  splitSeriesAt,
+  updateSeries,
+  type ScheduledEntry,
+  type SeriesKind,
+  type SeriesPatch,
+} from '../domain/scheduled'
 import {
   docPath,
   householdDocSchema,
@@ -12,6 +25,7 @@ import {
   type Audit,
   type HouseholdDoc,
   type LedgerDoc,
+  type OccurrenceException,
   type Person,
   type PlanDoc,
   type Settlement,
@@ -23,12 +37,15 @@ import { loadPrefs, savePrefs } from './prefs'
 import { useSession, useUnlocked } from './session'
 
 export type Draft<T> = Omit<T, keyof Audit> & Partial<Audit>
-export type PlanKey = 'incomes' | 'recurring' | 'allocations'
+export type PlanKey = SeriesKind
 type PlanItem<K extends PlanKey> = PlanDoc[K][number]
 
 interface BudgetApi {
   household: HouseholdDoc
+  /** Plan of the selected FY (empty if none saved yet). */
   plan: PlanDoc
+  /** Every saved plan by FY. */
+  plans: Record<number, PlanDoc>
   ledgers: Record<YearMonth, LedgerDoc | undefined>
   fy: number
   setFy(fy: number): void
@@ -38,11 +55,15 @@ interface BudgetApi {
   setScope(scope: Scope): void
   ctx: SplitContext
   me: Person | undefined
-  /** Transactions / settlements in the selected FY. */
+  /** One-off (ad-hoc) transactions / settlements recorded in the selected FY. */
   transactions: Transaction[]
   settlements: Settlement[]
-  /** Every recorded transaction / settlement (all years) – used for who-owes-whom balances. */
-  allTransactions: Transaction[]
+  /** Every occurrence of the selected FY's series (past and future, including skipped ones). */
+  scheduled: ScheduledEntry[]
+  /** What happened in the selected FY: one-off transactions + scheduled occurrences up to today. */
+  actuals: Transaction[]
+  /** Same across all years – used for who-owes-whom balances. */
+  allActuals: Transaction[]
   allSettlements: Settlement[]
   saving: boolean
   error: string | null
@@ -50,8 +71,16 @@ interface BudgetApi {
   saveTransaction(tx: Draft<Transaction>, previous?: Transaction): Promise<boolean>
   deleteTransaction(tx: Transaction): Promise<boolean>
   saveSettlement(s: Draft<Settlement>): Promise<boolean>
-  savePlanItem<K extends PlanKey>(key: K, item: Draft<PlanItem<K>>): Promise<boolean>
+  /** Creates/updates a series in the plan of `fy` (default: selected FY). */
+  savePlanItem<K extends PlanKey>(key: K, item: Draft<PlanItem<K>>, fy?: number): Promise<boolean>
   deletePlanItem(key: PlanKey, id: string): Promise<boolean>
+  // Outlook-style occurrence operations
+  editOccurrence(entry: ScheduledEntry, change: OccurrenceException | null): Promise<boolean>
+  editFollowing(entry: ScheduledEntry, patch: SeriesPatch): Promise<boolean>
+  editSeries(entry: ScheduledEntry, patch: SeriesPatch): Promise<boolean>
+  deleteFollowing(entry: ScheduledEntry): Promise<boolean>
+  deleteWholeSeries(entry: ScheduledEntry): Promise<boolean>
+  copyPreviousPlan(): Promise<boolean>
   updateHousehold(mutate: (h: HouseholdDoc) => HouseholdDoc): Promise<boolean>
   exportAll(): Record<string, unknown>
 }
@@ -62,7 +91,7 @@ const emptyLedger = (month: YearMonth): LedgerDoc => ({ schemaVersion: SCHEMA_VE
 
 interface Loaded {
   household: HouseholdDoc
-  plan: PlanDoc
+  plans: Record<number, PlanDoc>
   ledgers: Record<YearMonth, LedgerDoc | undefined>
   fy: number
 }
@@ -89,16 +118,18 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
         const household = await backend.read(docPath.household, householdDocSchema)
         if (!household) throw new Error('Household data not found on the data branch')
         const year = fy ?? fyOf(today, household.settings.fyStartMonth)
-        // Every existing ledger month is loaded: the FY views use their months, joint balances use all history.
-        const ledgerPaths = await backend.list('ledger')
-        const [plan, ...ledgerDocs] = await Promise.all([
-          backend.read(docPath.plan(year), planDocSchema),
-          ...ledgerPaths.map((path) => backend.read(path, ledgerDocSchema)),
+        // All plans and ledger months are loaded: scheduled series and balances span financial years.
+        const [planPaths, ledgerPaths] = await Promise.all([backend.list('plans'), backend.list('ledger')])
+        const [planDocs, ledgerDocs] = await Promise.all([
+          Promise.all(planPaths.map((p) => backend.read(p, planDocSchema))),
+          Promise.all(ledgerPaths.map((p) => backend.read(p, ledgerDocSchema))),
         ])
         if (cancelled) return
+        const plans: Record<number, PlanDoc> = {}
+        for (const doc of planDocs) if (doc) plans[doc.fy] = doc
         const ledgers: Record<YearMonth, LedgerDoc | undefined> = {}
-        for (const doc of ledgerDocs as Array<LedgerDoc | null>) if (doc) ledgers[doc.month] = doc
-        setData({ household, plan: (plan as PlanDoc | null) ?? createPlan(year), ledgers, fy: year })
+        for (const doc of ledgerDocs) if (doc) ledgers[doc.month] = doc
+        setData({ household, plans, ledgers, fy: year })
         if (fy === null) setFyState(year)
         setAutoLockMinutes(household.settings.autoLockMinutes)
       } catch (err) {
@@ -135,16 +166,47 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
     [backend],
   )
 
+  const updatePlan = useCallback(
+    async (year: number, mutate: (p: PlanDoc) => PlanDoc) => {
+      const next = await backend.update(docPath.plan(year), planDocSchema, (cur) => mutate(cur ?? createPlan(year)))
+      setData((d) => (d ? { ...d, plans: { ...d.plans, [year]: next } } : d))
+    },
+    [backend],
+  )
+
   const api = useMemo<BudgetApi | null>(() => {
     if (!data) return null
-    const months = fyMonths(data.fy, data.household.settings.fyStartMonth)
-    const ledgerList = months.map((m) => data.ledgers[m]).filter((l): l is LedgerDoc => !!l)
+    const { household } = data
+    const fyStartMonth = household.settings.fyStartMonth
+    const months = fyMonths(data.fy, fyStartMonth)
+    const range = fyRange(data.fy, fyStartMonth)
+    const plan = data.plans[data.fy] ?? createPlan(data.fy)
     const allLedgers = Object.values(data.ledgers).filter((l): l is LedgerDoc => !!l)
-    const ctx = buildSplitContext(data.household, data.plan, data.fy)
+    const fyLedgers = months.map((m) => data.ledgers[m]).filter((l): l is LedgerDoc => !!l)
+    const allRecorded = allLedgers.flatMap((l) => l.transactions)
+    // Legacy: a recorded transaction linked to a planned occurrence replaces the assumed one.
+    const linked = new Set(allRecorded.filter((t) => t.recurringId).map((t) => linkKey(t.recurringId!, t.date)))
+    const assumedUpToToday = (p: PlanDoc) =>
+      scheduledEntries(p, household, '0000-01-01', today, { linked }).map((e) => e.tx)
+
+    const transactions = fyLedgers.flatMap((l) => l.transactions)
+    const scheduled = scheduledEntries(plan, household, range.start, range.end, { includeSkipped: true, linked })
+    const actuals = [...transactions, ...scheduled.filter((e) => !e.skipped && e.date <= today).map((e) => e.tx)]
+    const allActuals = [...allRecorded, ...Object.values(data.plans).flatMap(assumedUpToToday)]
+
+    const ctx = buildSplitContext(household, plan, data.fy)
     const validScope: Scope =
-      scope.kind === 'person' && !data.household.people.some((p) => p.id === scope.personId) ? { kind: 'household' } : scope
+      scope.kind === 'person' && !household.people.some((p) => p.id === scope.personId) ? { kind: 'household' } : scope
+    const touch = () => ({ actor, now: nowISO() })
+    const freezeIfPaidByPerson = <T extends { ownership: Transaction['ownership']; paidBy?: string }>(item: T): T =>
+      item.paidBy && item.paidBy !== 'joint' ? { ...item, ownership: freezeOwnership(item.ownership, ctx) } : item
+
     return {
-      ...data,
+      household,
+      plan,
+      plans: data.plans,
+      ledgers: data.ledgers,
+      fy: data.fy,
       setFy: (y) => {
         setData(null)
         setFyState(y)
@@ -158,9 +220,11 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
       },
       ctx,
       me,
-      transactions: ledgerList.flatMap((l) => l.transactions),
-      settlements: ledgerList.flatMap((l) => l.settlements),
-      allTransactions: allLedgers.flatMap((l) => l.transactions),
+      transactions,
+      settlements: fyLedgers.flatMap((l) => l.settlements),
+      scheduled,
+      actuals,
+      allActuals,
       allSettlements: allLedgers.flatMap((l) => l.settlements),
       saving,
       error,
@@ -189,23 +253,32 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
           return updateLedger(monthOf(s.date), (l) => ({ ...l, settlements: upsertById(l.settlements, s) }))
         }),
 
-      savePlanItem: (key, draft) =>
-        run(async () => {
-          const item = stamp(draft as Draft<PlanItem<typeof key>>, actor)
-          const next = await backend.update(docPath.plan(data.fy), planDocSchema, (cur) => {
-            const plan = cur ?? createPlan(data.fy)
-            return { ...plan, [key]: upsertById(plan[key] as Array<{ id: string }>, item) }
-          })
-          setData((d) => (d ? { ...d, plan: next } : d))
+      savePlanItem: (key, draft, year = data.fy) =>
+        run(() => {
+          let item = stamp(draft as Draft<PlanItem<typeof key>>, actor) as PlanItem<typeof key>
+          if (key !== 'incomes') item = freezeIfPaidByPerson(item as PlanItem<'recurring'>) as PlanItem<typeof key>
+          return updatePlan(year, (p) => ({ ...p, [key]: upsertById(p[key] as Array<{ id: string }>, item) }))
         }),
 
       deletePlanItem: (key, id) =>
+        run(() => updatePlan(data.fy, (p) => ({ ...p, [key]: removeById(p[key] as Array<{ id: string }>, id) }))),
+
+      editOccurrence: (e, change) =>
+        run(() => updatePlan(e.fy, (p) => setOccurrenceException(p, e.kind, e.itemId, e.originalDate, change, touch()))),
+      editFollowing: (e, patch) =>
+        run(() => updatePlan(e.fy, (p) => splitSeriesAt(p, e.kind, e.itemId, e.originalDate, patch, newId(), touch()))),
+      editSeries: (e, patch) => run(() => updatePlan(e.fy, (p) => updateSeries(p, e.kind, e.itemId, patch, touch()))),
+      deleteFollowing: (e) => run(() => updatePlan(e.fy, (p) => endSeriesBefore(p, e.kind, e.itemId, e.originalDate, touch()))),
+      deleteWholeSeries: (e) => run(() => updatePlan(e.fy, (p) => deleteSeries(p, e.kind, e.itemId))),
+
+      copyPreviousPlan: () =>
         run(async () => {
-          const next = await backend.update(docPath.plan(data.fy), planDocSchema, (cur) => {
-            const plan = cur ?? createPlan(data.fy)
-            return { ...plan, [key]: removeById(plan[key] as Array<{ id: string }>, id) }
+          const previous = data.plans[data.fy - 1]
+          if (!previous) throw new Error('There is no previous financial year plan to copy')
+          await updatePlan(data.fy, (cur) => {
+            if (cur.incomes.length + cur.recurring.length + cur.allocations.length > 0) return cur
+            return copyPlan(previous, data.fy, range.start, newId, touch())
           })
-          setData((d) => (d ? { ...d, plan: next } : d))
         }),
 
       updateHousehold: (mutate) =>
@@ -220,12 +293,12 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
 
       exportAll: () => ({
         exportedAt: new Date().toISOString(),
-        household: data.household,
-        plan: data.plan,
-        ledgers: ledgerList,
+        household,
+        plans: Object.values(data.plans),
+        ledgers: allLedgers,
       }),
     }
-  }, [data, today, scope, me, saving, error, run, actor, updateLedger, backend, setAutoLockMinutes])
+  }, [data, today, scope, me, saving, error, run, actor, updateLedger, updatePlan, backend, setAutoLockMinutes])
 
   if (loadError)
     return (

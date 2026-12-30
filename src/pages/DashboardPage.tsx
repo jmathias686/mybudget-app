@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
 import { DonutChart, ProjectedVsActualChart, SavingsTrajectoryChart, WhoPaysChart, type Slice } from '../components/charts'
+import { OccurrenceDialog } from '../components/OccurrenceDialog'
+import { PlanRollover } from '../components/PlanRollover'
 import { Card, EmptyState, Money, PersonChip, Segmented, Stat } from '../components/ui'
 import { jointBalances, settleUp } from '../domain/balances'
 import { addDays, formatDate, monthLabel, monthOf } from '../domain/dates'
@@ -14,7 +16,7 @@ import {
   totalFigures,
   type MonthFigures,
 } from '../domain/projections'
-import { occurrences } from '../domain/recurrence'
+import type { ScheduledEntry } from '../domain/scheduled'
 import { scopedAmount } from '../domain/splits'
 import { useBudget } from '../state/budget'
 
@@ -30,9 +32,10 @@ function variance(actual: number, plan: number) {
 
 export function DashboardPage() {
   const b = useBudget()
-  const { household, plan, ledgers, fy, scope, ctx, months, today } = b
+  const { household, plan, actuals, fy, scope, ctx, months, today } = b
   const currentMonth = monthOf(today)
-  const rows = useMemo(() => fySeries(plan, ledgers, household, fy, scope, ctx), [plan, ledgers, household, fy, scope, ctx])
+  const rows = useMemo(() => fySeries(plan, actuals, household, fy, scope, ctx), [plan, actuals, household, fy, scope, ctx])
+  const [occurrence, setOccurrence] = useState<ScheduledEntry | null>(null)
   const lastActualMonth = months.includes(currentMonth) ? currentMonth : currentMonth > months[11] ? months[11] : months[0]
   const [month, setMonth] = useState(lastActualMonth)
   const [period, setPeriod] = useState<'month' | 'ytd'>('month')
@@ -43,7 +46,7 @@ export function DashboardPage() {
   const ytdActual = totalFigures(ytd.map((r) => r.actual))
   const fyPlan = totalFigures(rows.map((r) => r.plan))
 
-  const balances = jointBalances(b.allTransactions, b.allSettlements, ctx)
+  const balances = jointBalances(b.allActuals, b.allSettlements, ctx)
   const [owed] = settleUp(balances)
   const person = (id: string) => household.people.find((p) => p.id === id)
 
@@ -70,31 +73,15 @@ export function DashboardPage() {
   ]
 
   const horizon = addDays(today, 14)
-  const upcoming = [
-    ...plan.incomes.flatMap((i) =>
-      occurrences(i.schedule, today, horizon).map((date) => ({
-        date,
-        name: `${i.name} – ${person(i.personId)?.name ?? ''}`,
-        amount: scopedAmount(i.netAmount, { type: 'personal', personId: i.personId }, scope, ctx),
-        income: true,
-      })),
-    ),
-    ...plan.recurring.flatMap((r) =>
-      occurrences(r.schedule, today, horizon).map((date) => ({
-        date,
-        name: r.name,
-        amount: scopedAmount(r.amount, r.ownership, scope, ctx),
-        income: false,
-      })),
-    ),
-  ]
+  const upcoming = b.scheduled
+    .filter((e) => !e.skipped && e.date >= today && e.date <= horizon)
+    .map((e) => ({ e, amount: scopedAmount(e.amount, e.tx.ownership, scope, ctx) }))
     .filter((u) => u.amount !== 0)
-    .sort((x, y) => x.date.localeCompare(y.date))
     .slice(0, 12)
 
   const a = row.actual
   const p = row.plan
-  const isEmptyPlan = plan.incomes.length === 0 && plan.recurring.length === 0
+  const isEmptyPlan = plan.incomes.length === 0 && plan.recurring.length === 0 && plan.allocations.length === 0
 
   return (
     <>
@@ -109,13 +96,7 @@ export function DashboardPage() {
         </select>
       </div>
 
-      {isEmptyPlan && (
-        <Card>
-          <EmptyState title="Your plan for this financial year is empty">
-            Add incomes (pay cycles) and recurring expenses on the <a href="#/plan">Plan</a> page to see projections.
-          </EmptyState>
-        </Card>
-      )}
+      {isEmptyPlan && <PlanRollover />}
 
       <div className="grid grid-kpi">
         <Stat label="Income" value={<Money cents={a.income} />} sub={<>Plan {formatMoney(p.income, { cents: false })}</>} />
@@ -211,15 +192,15 @@ export function DashboardPage() {
           <div className="table-wrap">
             <table className="table">
               <tbody>
-                {upcoming.map((u, i) => (
-                  <tr key={i}>
+                {upcoming.map(({ e, amount }) => (
+                  <tr key={e.key} className="clickable" onClick={() => setOccurrence(e)}>
                     <td className="muted" style={{ width: 120 }}>
-                      {formatDate(u.date)}
+                      {formatDate(e.date)}
                     </td>
-                    <td>{u.name}</td>
-                    <td className={`num ${u.income ? 'pos' : ''}`}>
-                      {u.income ? '+' : '−'}
-                      {formatMoney(u.amount)}
+                    <td>🔁 {e.tx.description}</td>
+                    <td className={`num ${e.tx.type === 'income' ? 'pos' : ''}`}>
+                      {e.tx.type === 'income' ? '+' : '−'}
+                      {formatMoney(amount)}
                     </td>
                   </tr>
                 ))}
@@ -228,6 +209,7 @@ export function DashboardPage() {
           </div>
         )}
       </Card>
+      {occurrence && <OccurrenceDialog entry={occurrence} onClose={() => setOccurrence(null)} />}
     </>
   )
 }

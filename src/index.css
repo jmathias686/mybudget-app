@@ -482,35 +482,203 @@ table.table {
   background: color-mix(in srgb, var(--warning) 14%, transparent);
 }
 
-/* ---------- transactions ---------- */
+/* ---------- transactions & plan rows ---------- */
 .tx-day {
   font-size: 0.8rem;
   font-weight: 700;
   color: var(--muted);
   padding: 12px 4px 4px;
 }
-.tx-row {
+.tx-row,
+.plan-row {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
   padding: 10px 12px;
   border-radius: 8px;
   cursor: pointer;
-  border-left: 3px solid transparent;
   width: 100%;
   text-align: left;
   background: none;
-  border-top: 0;
-  border-right: 0;
+  border: 0;
   border-bottom: 1px solid var(--border);
   color: inherit;
   font: inherit;
 }
-.tx-row:hover {
+.tx-row {
+  border-left: 3px solid transparent;
+}
+.tx-row:hover,
+.plan-row:hover {
   background: var(--surface-2);
+}
+.tx-icon {
+  font-size: 1.3rem;
+  width: 1.8rem;
+  text-align: center;
+}
+.tx-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 .tx-title {
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tx-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.tx-amount {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.tx-row.is-skipped .tx-title,
+.tx-row.is-skipped .tx-amount {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+.tx-row.is-upcoming {
+  opacity: 0.7;
+}
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+.month-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: none;
+}
+.month-strip .choice {
+  flex: none;
+}
+.summary-list {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 12px;
+  margin: 0;
+}
+.summary-list dd {
+  margin: 0;
+}
+
+/* ---------- choices & entry form ---------- */
+.choice-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.choice {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 7px 13px;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.choice:hover {
+  background: var(--surface-2);
+}
+.choice[aria-pressed='true'],
+.goal-tile[aria-pressed='true'],
+.mode-tile[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 600;
+}
+.mode-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.mode-tile,
+.goal-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  text-align: center;
+}
+.mode-icon {
+  font-size: 1.5rem;
+}
+.goal-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+}
+.goal-tile span {
+  font-size: 1.4rem;
+}
+.amount-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 2rem;
+  font-weight: 700;
+}
+.amount-field .amount-input {
+  font-size: 2rem;
+  font-weight: 700;
+  padding: 6px 10px;
+}
+.cat-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.cat-group-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.scope-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.divider {
+  border: 0;
+  border-top: 1px solid var(--border);
+  width: 100%;
+  margin: 4px 0;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 /* ---------- modal ---------- */
@@ -613,6 +781,33 @@ table.table {
   border-radius: 50%;
   display: inline-block;
   animation: spin 0.8s linear infinite;
+}
+@media (max-width: 600px) {
+  .modal-backdrop {
+    padding: 0;
+    align-items: flex-end;
+  }
+  .modal {
+    width: 100%;
+    max-height: 94vh;
+    overflow-y: auto;
+    border-radius: 16px 16px 0 0;
+  }
+  .modal-body {
+    padding: 14px;
+  }
+  .card {
+    padding: 14px;
+  }
+  .page-header h1 {
+    font-size: 1.3rem;
+  }
+  .topbar select.input {
+    max-width: 42vw;
+  }
+  .stat-value {
+    font-size: 1.25rem;
+  }
 }
 @keyframes spin {
   to {

@@ -142,18 +142,32 @@ interface RecurringItem extends Audit {
   amount: Cents                               // per occurrence
   schedule: Schedule
   ownership: Ownership                        // personal or joint + split
+  paidBy?: PersonId | 'joint'                 // who normally pays; 'joint' = joint account (no balance)
   accountId?: string
   overrides?: Record<YearMonth, Cents>        // per-month value replaces the scheduled amount
+  exceptions?: Record<ISODate, OccurrenceException> // Outlook-style per-occurrence changes (see below)
   notes?: string                              // "15th of each month"
+}
+
+/** Keyed by the occurrence's original scheduled date. */
+interface OccurrenceException {
+  skip?: boolean          // "delete this occurrence"
+  amount?: Cents          // different amount this time
+  date?: ISODate          // moved
+  paidBy?: string         // someone else paid this time
+  note?: string
 }
 
 interface Allocation extends Audit {          // "Savings" block of the Budget sheet
   id; bucketId
   amount: Cents
   schedule: Schedule                          // usually monthly
-  ownership: Ownership
+  ownership: Ownership                        // whose savings it counts as
+  paidBy?: PersonId | 'joint'                 // transferred from
   overrides?: Record<YearMonth, Cents>
+  exceptions?: Record<ISODate, OccurrenceException>
 }
+// IncomeSource also has `exceptions`.
 ```
 
 ### `LedgerDoc` (one per calendar month)
@@ -186,6 +200,25 @@ interface Settlement extends Audit {          // "settle up" between partners
   id; date; from: PersonId; to: PersonId; amount: Cents; note?: string
 }
 ```
+
+## Scheduled series & assumed actuals
+
+Incomes, regular expenses and savings transfers in a plan are **series**. Every occurrence up to today is
+**assumed to have happened** – nobody has to type in each pay or bill – unless it is changed:
+
+| Action (Outlook-style) | Stored as |
+|---|---|
+| Change *this occurrence* (amount, date, payer, note) | `exceptions[originalDate] = { … }` |
+| Skip *this occurrence* | `exceptions[originalDate] = { skip: true }` (restorable) |
+| Change *this and following* | original series gets `endDate = day before`; a new series starts at that occurrence |
+| Change *all occurrences* | the series' `amount` / `paidBy` |
+| Delete *this and following* | `endDate = day before` |
+| Delete *series* | series removed |
+
+One-off (ad-hoc) spending, income and savings are ordinary `Transaction`s in the monthly ledger.
+**Actuals = ledger transactions + non-skipped series occurrences up to today.** Series generate occurrences only within their
+plan's financial year; a new FY starts with "Start FY28 from FY27", which copies the series (without exceptions).
+Spending buckets ("Spendable") are budgets, not transfers, so they don't create assumed actuals.
 
 ## Derived values (never stored)
 

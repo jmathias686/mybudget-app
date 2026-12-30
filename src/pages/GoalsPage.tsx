@@ -63,7 +63,7 @@ function GoalForm({ bucket, onClose }: { bucket: Bucket; onClose: () => void }) 
 
 export function GoalsPage() {
   const b = useBudget()
-  const { household, plan, months, transactions, ctx, today } = b
+  const { household, plan, months, actuals, ctx, today } = b
   const [editing, setEditing] = useState<Bucket | null>(null)
   const buckets = household.buckets.filter((x) => !x.archived && x.kind !== 'spending')
 
@@ -76,7 +76,7 @@ export function GoalsPage() {
       </div>
       <div className="grid grid-2">
         {buckets.map((bucket) => {
-          const saved = sum(transactions.filter((t) => t.type === 'savings' && t.bucketId === bucket.id).map((t) => t.amount))
+          const saved = sum(actuals.filter((t) => t.type === 'savings' && t.bucketId === bucket.id).map((t) => t.amount))
           const balance = bucket.openingBalance + saved
           const allocations = plan.allocations.filter((a) => a.bucketId === bucket.id)
           const plannedFy = sum(months.flatMap((m) => allocations.map((a) => amountInMonth(a, m))))

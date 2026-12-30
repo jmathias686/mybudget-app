@@ -4,7 +4,7 @@ import { fyLabel, fyOf } from '../domain/dates'
 import type { Scope } from '../domain/splits'
 import { useBudget } from '../state/budget'
 import { useSession, useUnlocked } from '../state/session'
-import { TransactionForm } from './forms'
+import { EntryForm } from './EntryForm'
 import { Alert } from './ui'
 
 const NAV = [
@@ -83,7 +83,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <option value="household">Household</option>
             {b.household.people.map((p) => (
               <option key={p.id} value={`person:${p.id}`}>
-                {p.name} (incl. share of joint)
+                {p.name}’s view
               </option>
             ))}
             <option value="joint">Joint only</option>
@@ -118,7 +118,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </NavLink>
         ))}
       </nav>
-      {adding && <TransactionForm onClose={() => setAdding(false)} />}
+      {adding && <EntryForm onClose={() => setAdding(false)} />}
     </div>
   )
 }

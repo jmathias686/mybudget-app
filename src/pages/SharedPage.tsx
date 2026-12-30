@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { SettlementForm } from '../components/forms'
-import { Card, EmptyState, Money, PersonChip, Segmented } from '../components/ui'
+import { Card, EmptyState, Money, PayerChip, PersonChip, Segmented } from '../components/ui'
 import { jointBalances, settleUp } from '../domain/balances'
 import { formatDate } from '../domain/dates'
 import { formatMoney, formatPct } from '../domain/money'
@@ -65,14 +65,14 @@ function DefaultSplitEditor() {
 
 export function SharedPage() {
   const b = useBudget()
-  const { household, ctx, transactions, settlements, allTransactions, allSettlements } = b
+  const { household, ctx, actuals, settlements, allActuals, allSettlements } = b
   const people = household.people
   const person = (id: string) => people.find((p) => p.id === id)
-  const balances = jointBalances(allTransactions, allSettlements, ctx)
+  const balances = jointBalances(allActuals, allSettlements, ctx)
   const transfers = settleUp(balances)
   const [settling, setSettling] = useState<{ from: string; to: string; amount: number } | null>(null)
 
-  const joint = transactions.filter((t) => t.ownership.type === 'joint').sort((a, c) => c.date.localeCompare(a.date))
+  const joint = actuals.filter((t) => t.ownership.type === 'joint').sort((a, c) => c.date.localeCompare(a.date))
   const jointTotal = joint.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0)
   const incomeShares = allocateCents(10_000, ctx.incomeWeights, ctx.personIds)
 
@@ -119,7 +119,7 @@ export function SharedPage() {
               </tbody>
             </table>
           </div>
-          <p className="muted small">Positive = is owed. Includes joint costs and anything paid on someone else’s behalf.</p>
+          <p className="muted small">Positive = is owed. Counts shared costs one person paid (including regular bills set to a person) and anything paid on someone else’s behalf. Anything paid from the joint account doesn’t create a balance.</p>
         </Card>
 
         <Card title="How joint costs are split">
@@ -164,7 +164,7 @@ export function SharedPage() {
                       <td className="muted">{formatDate(t.date)}</td>
                       <td>{t.description}</td>
                       <td>
-                        <PersonChip person={person(t.paidBy)} />
+                        <PayerChip payerId={t.paidBy} people={people} />
                       </td>
                       <td className="num">{formatMoney(t.amount)}</td>
                       {people.map((p) => (

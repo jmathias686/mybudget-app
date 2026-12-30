@@ -1,4 +1,4 @@
-import type { Cents, Settlement, Transaction } from './schema'
+import { JOINT_PAYER, type Cents, type Settlement, type Transaction } from './schema'
 import { splitAmount, type SplitContext } from './splits'
 
 /**
@@ -12,6 +12,8 @@ export function jointBalances(
 ): Record<string, Cents> {
   const bal: Record<string, Cents> = Object.fromEntries(ctx.personIds.map((id) => [id, 0]))
   for (const t of transactions) {
+    // Paid from joint money: nobody fronted anything for anyone else.
+    if (t.paidBy === JOINT_PAYER) continue
     // Income received on behalf of others means the receiver owes them their share.
     const sign = t.type === 'income' ? -1 : 1
     bal[t.paidBy] = (bal[t.paidBy] ?? 0) + sign * t.amount

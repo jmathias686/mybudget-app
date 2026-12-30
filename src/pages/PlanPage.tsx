@@ -1,7 +1,10 @@
 import { useState, type ReactNode } from 'react'
+import { categoryIcon } from '../components/icons'
+import { PlanRollover } from '../components/PlanRollover'
+import { useIsPhone } from '../components/useMediaQuery'
 import { AllocationForm, IncomeForm, RecurringForm } from '../components/forms'
 import { Card, EmptyState, OwnershipBadge, PersonChip } from '../components/ui'
-import { formatDate, monthLabel } from '../domain/dates'
+import { formatDate, monthLabel, monthOf } from '../domain/dates'
 import { CATEGORY_GROUPS } from '../domain/defaults'
 import { formatMoney, formatPct, sum } from '../domain/money'
 import { allocatedPctOf, netOf, projectMonth, remainingOf } from '../domain/projections'
@@ -83,6 +86,8 @@ export function PlanPage() {
     | null
   >(null)
 
+  const isPhone = useIsPhone()
+  const [phoneMonth, setPhoneMonth] = useState(() => (months.includes(monthOf(today)) ? monthOf(today) : months[0]))
   const figures = months.map((m) => projectMonth(plan, household, m, scope, ctx))
   const person = (id: string) => household.people.find((p) => p.id === id)
   const category = (id: string) => household.categories.find((c) => c.id === id)
@@ -106,22 +111,157 @@ export function PlanPage() {
     }))
     .filter((g) => g.items.length > 0)
 
+  const isEmpty = plan.incomes.length + plan.recurring.length + plan.allocations.length === 0
+  const forms = (
+    <>
+      {editing?.kind === 'income' && <IncomeForm existing={editing.item} onClose={() => setEditing(null)} />}
+      {editing?.kind === 'recurring' && <RecurringForm existing={editing.item} onClose={() => setEditing(null)} />}
+      {editing?.kind === 'allocation' && <AllocationForm existing={editing.item} onClose={() => setEditing(null)} />}
+    </>
+  )
+  const addButtons = (
+    <div className="row">
+      <button className="btn btn-sm" onClick={() => setEditing({ kind: 'income' })}>
+        + Income
+      </button>
+      <button className="btn btn-sm" onClick={() => setEditing({ kind: 'recurring' })}>
+        + Regular expense
+      </button>
+      <button className="btn btn-sm" onClick={() => setEditing({ kind: 'allocation' })}>
+        + Savings
+      </button>
+    </div>
+  )
+
+  if (isPhone) {
+    const i = months.indexOf(phoneMonth)
+    const f = figures[i]
+    const amountFor = (values: number[]) => values[i]
+    const listRow = (key: string, icon: string, title: string, meta: ReactNode, value: number, onClick: () => void) => (
+      <button key={key} className="plan-row" onClick={onClick}>
+        <span className="tx-icon" aria-hidden>
+          {icon}
+        </span>
+        <span className="tx-main">
+          <span className="tx-title">{title}</span>
+          <span className="tx-meta small muted">{meta}</span>
+        </span>
+        <span className="num" style={{ fontWeight: 700 }}>
+          {fmt(value)}
+        </span>
+      </button>
+    )
+    return (
+      <>
+        <div className="page-header">
+          <h1>Plan</h1>
+          {addButtons}
+        </div>
+        {isEmpty && <PlanRollover />}
+        <div className="month-strip" role="group" aria-label="Month">
+          {months.map((m) => (
+            <button key={m} className="choice" aria-pressed={m === phoneMonth} onClick={() => setPhoneMonth(m)}>
+              {monthLabel(m, 'short-year')}
+            </button>
+          ))}
+        </div>
+        <Card title={monthLabel(phoneMonth, 'long')}>
+          <dl className="summary-list">
+            <dt>Net income</dt>
+            <dd className="num pos">{fmt(f.income)}</dd>
+            <dt>Expenses</dt>
+            <dd className="num">−{fmt(f.expenses)}</dd>
+            <dt>
+              <strong>Net balance</strong>
+            </dt>
+            <dd className="num">
+              <strong>{fmt(netOf(f))}</strong>
+            </dd>
+            <dt>Savings & investments</dt>
+            <dd className="num">{fmt(f.savings)}</dd>
+            <dt>Spendable</dt>
+            <dd className="num">{fmt(f.spending)}</dd>
+            <dt>
+              <strong>Remaining</strong>
+            </dt>
+            <dd className={`num ${remainingOf(f) < 0 ? 'neg' : ''}`}>
+              <strong>{fmt(remainingOf(f))}</strong>
+            </dd>
+          </dl>
+        </Card>
+        <Card title="Income">
+          {plan.incomes.length === 0 ? (
+            <EmptyState title="No income yet" />
+          ) : (
+            plan.incomes.map((inc) =>
+              listRow(
+                inc.id,
+                '💼',
+                inc.name,
+                <>
+                  <PersonChip person={person(inc.personId)} /> {FREQUENCY_LABELS[inc.schedule.frequency]} · {formatMoney(inc.netAmount)}
+                </>,
+                amountFor(lineValues({ ...inc, amount: inc.netAmount }, { type: 'personal', personId: inc.personId })),
+                () => setEditing({ kind: 'income', item: inc }),
+              ),
+            )
+          )}
+        </Card>
+        <Card title="Regular expenses">
+          {recurringByGroup.length === 0 ? (
+            <EmptyState title="No regular expenses in this view" />
+          ) : (
+            recurringByGroup.map(({ group, items }) => (
+              <div key={group}>
+                <div className="tx-day">{group}</div>
+                {items.map(({ r, values }) =>
+                  listRow(
+                    r.id,
+                    categoryIcon(category(r.categoryId)),
+                    r.name,
+                    <>
+                      <OwnershipBadge ownership={r.ownership} people={household.people} ctx={ctx} />{' '}
+                      {FREQUENCY_LABELS[r.schedule.frequency]} · {formatMoney(r.amount)}
+                    </>,
+                    values[i],
+                    () => setEditing({ kind: 'recurring', item: r }),
+                  ),
+                )}
+              </div>
+            ))
+          )}
+        </Card>
+        <Card title="Savings & spending">
+          {plan.allocations.length === 0 ? (
+            <EmptyState title="No allocations yet" />
+          ) : (
+            plan.allocations.map((a) => {
+              const bucket = household.buckets.find((x) => x.id === a.bucketId)
+              return listRow(
+                a.id,
+                '🏦',
+                bucket?.name ?? 'Bucket',
+                <>
+                  <OwnershipBadge ownership={a.ownership} people={household.people} ctx={ctx} /> {FREQUENCY_LABELS[a.schedule.frequency]}
+                </>,
+                lineValues(a, a.ownership)[i],
+                () => setEditing({ kind: 'allocation', item: a }),
+              )
+            })
+          )}
+        </Card>
+        {forms}
+      </>
+    )
+  }
+
   return (
     <>
       <div className="page-header">
         <h1>Plan</h1>
-        <div className="row">
-          <button className="btn" onClick={() => setEditing({ kind: 'income' })}>
-            + Income
-          </button>
-          <button className="btn" onClick={() => setEditing({ kind: 'recurring' })}>
-            + Recurring expense
-          </button>
-          <button className="btn" onClick={() => setEditing({ kind: 'allocation' })}>
-            + Allocation
-          </button>
-        </div>
+        {addButtons}
       </div>
+      {isEmpty && <PlanRollover />}
 
       <Card title="Budget summary" actions={<span className="muted small">Highlighted = extra pay / payment that month</span>}>
         <div className="table-wrap">
@@ -189,7 +329,7 @@ export function PlanPage() {
         )}
       </Card>
 
-      <Card title="Recurring expenses">
+      <Card title="Regular expenses">
         {recurringByGroup.length === 0 ? (
           <EmptyState title="No recurring expenses in this view">Add rent, bills and subscriptions with their frequency.</EmptyState>
         ) : (
@@ -257,9 +397,7 @@ export function PlanPage() {
         )}
       </Card>
 
-      {editing?.kind === 'income' && <IncomeForm existing={editing.item} onClose={() => setEditing(null)} />}
-      {editing?.kind === 'recurring' && <RecurringForm existing={editing.item} onClose={() => setEditing(null)} />}
-      {editing?.kind === 'allocation' && <AllocationForm existing={editing.item} onClose={() => setEditing(null)} />}
+      {forms}
     </>
   )
 }

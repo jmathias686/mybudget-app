@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from 'react'
 import type { PasswordCheck } from '../crypto/passwordPolicy'
 import { JOINT_COLOUR } from '../domain/defaults'
 import { formatMoney } from '../domain/money'
-import type { Cents, Ownership, Person } from '../domain/schema'
+import { JOINT_PAYER, type Cents, type Ownership, type Person } from '../domain/schema'
 import { describeSplit, type SplitContext } from '../domain/splits'
 
 export function Card({
@@ -173,6 +173,17 @@ export function PersonChip({ person }: { person?: Person }) {
       {person.name}
     </span>
   )
+}
+
+export function PayerChip({ payerId, people }: { payerId: string; people: Person[] }) {
+  if (payerId === JOINT_PAYER)
+    return (
+      <span className="chip">
+        <span className="dot" style={{ background: JOINT_COLOUR }} />
+        Joint account
+      </span>
+    )
+  return <PersonChip person={people.find((p) => p.id === payerId)} />
 }
 
 export function OwnershipBadge({ ownership, people, ctx }: { ownership: Ownership; people: Person[]; ctx: SplitContext }) {

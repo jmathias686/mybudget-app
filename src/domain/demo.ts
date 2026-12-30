@@ -3,6 +3,7 @@ import { addDays, fyMonths, fyOf, fyRange, monthEnd, monthOf, monthStart, todayI
 import { createHousehold } from './defaults'
 import { buildSplitContext } from './projections'
 import { occurrences } from './recurrence'
+import { scheduledEntries } from './scheduled'
 import { freezeOwnership } from './splits'
 import { newId, stamp } from './records'
 import type {
@@ -17,7 +18,7 @@ import type {
   Transaction,
   YearMonth,
 } from './schema'
-import { SCHEMA_VERSION } from './schema'
+import { JOINT_PAYER, SCHEMA_VERSION } from './schema'
 
 /** Deterministic PRNG so the demo looks the same on every load. */
 function mulberry32(seed: number) {
@@ -93,15 +94,17 @@ export function buildDemoData(today = todayISO()): DemoData {
     frequency: Frequency,
     startDate: string,
     ownership: Ownership,
+    paidBy?: string,
     accountId = ownership.type === 'joint' ? 'a-joint' : `a-everyday-${ownership.personId}`,
   ) =>
     stamp<RecurringItem>(
-      { id, name, categoryId: `cat-${categoryId}`, amount, schedule: sched(frequency, startDate), ownership, accountId },
+      { id, name, categoryId: `cat-${categoryId}`, amount, schedule: sched(frequency, startDate), ownership, paidBy, accountId },
       SYSTEM,
     )
 
+  const frozenEqual: Ownership = { type: 'joint', split: { method: 'weights', weights: { [ALEX]: 50, [SAM]: 50 } } }
   const recurring: RecurringItem[] = [
-    r('rec-rent', 'Rent', 'rent', 1_150_00, 'fortnightly', addDays(start, 0), joint),
+    r('rec-rent', 'Rent', 'rent', 1_150_00, 'fortnightly', addDays(start, 0), frozenEqual, ALEX),
     r('rec-groceries', 'Groceries', 'groceries', 220_00, 'weekly', addDays(start, 4), joint),
     r('rec-power', 'Electricity', 'electricity', 390_00, 'quarterly', addDays(start, 20), joint),
     r('rec-internet', 'Internet', 'internet', 85_00, 'monthly', addDays(start, 20), joint),
@@ -117,7 +120,17 @@ export function buildDemoData(today = todayISO()): DemoData {
   ]
 
   const a = (id: string, bucketId: string, amount: number, ownership: Ownership) =>
-    stamp<Allocation>({ id, bucketId, amount, schedule: sched('monthly', addDays(start, 19)), ownership }, SYSTEM)
+    stamp<Allocation>(
+      {
+        id,
+        bucketId,
+        amount,
+        schedule: sched('monthly', addDays(start, 19)),
+        ownership,
+        paidBy: ownership.type === 'personal' ? ownership.personId : JOINT_PAYER,
+      },
+      SYSTEM,
+    )
 
   const allocations: Allocation[] = [
     a('al-emergency', 'b-emergency', 400_00, joint),
@@ -131,64 +144,29 @@ export function buildDemoData(today = todayISO()): DemoData {
 
   const plan: PlanDoc = { schemaVersion: SCHEMA_VERSION, fy, incomes, recurring, allocations }
 
-  // ---- Actuals up to today ----
-  const variance: Record<string, number> = {
-    'cat-groceries': 0.18,
-    'cat-fuel': 0.25,
-    'cat-electricity': 0.12,
-  }
-  const vary = (amount: number, pct = 0) => Math.max(100, Math.round(amount * (1 + (rng() - 0.5) * 2 * pct)))
+  // A few Outlook-style exceptions: a bigger power bill, a skipped grocery shop, a half savings month.
+  const months = fyMonths(fy, fyStart).filter((m) => monthStart(m) <= today)
+  const firstOf = (item: { schedule: RecurringItem['schedule'] }, month: YearMonth | undefined) =>
+    month ? occurrences(item.schedule, monthStart(month), monthEnd(month))[0] : undefined
+  const power = recurring.find((x) => x.id === 'rec-power')!
+  const groceries = recurring.find((x) => x.id === 'rec-groceries')!
+  const powerDate = firstOf(power, months[0])
+  if (powerDate) power.exceptions = { [powerDate]: { amount: 436_20, note: 'Winter bill' } }
+  const skipDate = firstOf(groceries, months[1])
+  if (skipDate) groceries.exceptions = { [skipDate]: { skip: true, note: 'Away for the weekend' } }
+  const travel = allocations.find((x) => x.id === 'al-travel')!
+  const halfDate = firstOf(travel, months[2])
+  if (halfDate) travel.exceptions = { [halfDate]: { amount: 150_00 } }
+
+  // ---- One-off actuals up to today (regular items are assumed from the plan) ----
   const pick = <T,>(xs: T[]) => xs[Math.floor(rng() * xs.length)]
   const txns: Transaction[] = []
   const splitCtx = buildSplitContext(household, plan, fy)
   const tx = (t: Omit<Transaction, 'id' | 'createdAt' | 'createdBy' | 'updatedAt' | 'updatedBy'>) =>
     txns.push(stamp<Transaction>({ id: newId(), ...t, ownership: freezeOwnership(t.ownership, splitCtx) }, t.paidBy))
 
-  const months = fyMonths(fy, fyStart).filter((m) => monthStart(m) <= today)
-
   for (const month of months) {
-    const from = monthStart(month)
     const to = monthEnd(month) < today ? monthEnd(month) : today
-
-    for (const inc of incomes)
-      for (const date of occurrences(inc.schedule, from, to))
-        tx({
-          date,
-          type: 'income',
-          amount: inc.netAmount,
-          description: `${inc.name}`,
-          categoryId: inc.categoryId,
-          accountId: inc.accountId,
-          paidBy: inc.personId,
-          ownership: mine(inc.personId),
-        })
-
-    for (const item of recurring)
-      occurrences(item.schedule, from, to).forEach((date, i) =>
-        tx({
-          date,
-          type: 'expense',
-          amount: vary(item.amount, variance[item.categoryId]),
-          description: item.name,
-          categoryId: item.categoryId,
-          accountId: item.accountId,
-          paidBy: item.ownership.type === 'personal' ? item.ownership.personId : i % 2 === 0 ? ALEX : SAM,
-          ownership: item.ownership,
-          recurringId: item.id,
-        }),
-      )
-
-    for (const alloc of allocations.filter((x) => !x.bucketId.startsWith('b-spend')))
-      for (const date of occurrences(alloc.schedule, from, to))
-        tx({
-          date,
-          type: 'savings',
-          amount: rng() < 0.15 ? Math.round(alloc.amount * 0.5) : alloc.amount,
-          description: 'Savings transfer',
-          bucketId: alloc.bucketId,
-          paidBy: alloc.ownership.type === 'personal' ? alloc.ownership.personId : pick([ALEX, SAM]),
-          ownership: alloc.ownership,
-        })
 
     const day = () => {
       const max = Number(to.slice(8, 10))
@@ -225,7 +203,8 @@ export function buildDemoData(today = todayISO()): DemoData {
   if (months.length >= 3) {
     const settleMonth = months[months.length - 3]
     const date = `${settleMonth}-28`
-    const [settle] = settleUp(jointBalances(txns.filter((t) => t.date <= date), [], splitCtx))
+    const assumed = scheduledEntries(plan, household, start, date).map((e) => e.tx)
+    const [settle] = settleUp(jointBalances([...txns, ...assumed].filter((t) => t.date <= date), [], splitCtx))
     if (settle) {
       settlements[settleMonth] = [stamp({ id: newId(), date, ...settle, note: 'Monthly settle-up' }, settle.from)]
     }

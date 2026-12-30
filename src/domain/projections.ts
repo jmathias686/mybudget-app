@@ -1,7 +1,7 @@
 import { fyMonths, monthOf } from './dates'
 import { sum } from './money'
 import { amountInMonth } from './recurrence'
-import type { Cents, HouseholdDoc, LedgerDoc, Ownership, PlanDoc, Transaction, YearMonth } from './schema'
+import type { Cents, HouseholdDoc, Ownership, PlanDoc, Transaction, YearMonth } from './schema'
 import { splitAmount, type Scope, type SplitContext } from './splits'
 
 export const HOUSING_GROUP = 'Housing'
@@ -213,9 +213,10 @@ export interface FyMonthRow {
   actual: MonthFigures
 }
 
+/** `actuals` = recorded transactions plus assumed scheduled occurrences up to today. */
 export function fySeries(
   plan: PlanDoc,
-  ledgers: Record<YearMonth, LedgerDoc | undefined>,
+  actuals: Transaction[],
   household: HouseholdDoc,
   fy: number,
   scope: Scope,
@@ -224,6 +225,6 @@ export function fySeries(
   return fyMonths(fy, household.settings.fyStartMonth).map((month) => ({
     month,
     plan: projectMonth(plan, household, month, scope, ctx),
-    actual: actualMonth(ledgers[month]?.transactions ?? [], household, month, scope, ctx),
+    actual: actualMonth(actuals, household, month, scope, ctx),
   }))
 }

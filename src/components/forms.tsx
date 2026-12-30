@@ -1,20 +1,12 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { fyRange } from '../domain/dates'
-import { formatMoney, parseMoney } from '../domain/money'
+import { parseMoney } from '../domain/money'
 import { newId } from '../domain/records'
-import type {
-  Allocation,
-  Category,
-  IncomeSource,
-  Ownership,
-  RecurringItem,
-  Schedule,
-  Transaction,
-  TransactionType,
-} from '../domain/schema'
+import { defaultPayer } from '../domain/scheduled'
+import { JOINT_PAYER, type Allocation, type Category, type IncomeSource, type Ownership, type RecurringItem, type Schedule } from '../domain/schema'
 import { useBudget } from '../state/budget'
-import { MoneyInput, OwnershipPicker, ScheduleFields } from './inputs'
-import { Alert, Field, Modal, Segmented } from './ui'
+import { MoneyInput, OwnershipPicker, PayerPicker, ScheduleFields } from './inputs'
+import { Alert, Field, Modal } from './ui'
 
 const centsToInput = (c?: number) => (c === undefined ? '' : (c / 100).toFixed(2))
 
@@ -111,160 +103,6 @@ function FormModal({
 
 const JOINT_DEFAULT: Ownership = { type: 'joint', split: { method: 'household-default' } }
 
-export function TransactionForm({ existing, onClose }: { existing?: Transaction; onClose: () => void }) {
-  const b = useBudget()
-  const { household, plan, me } = b
-  const people = household.people
-  const [type, setType] = useState<TransactionType>(existing?.type ?? 'expense')
-  const [amount, setAmount] = useState(centsToInput(existing?.amount))
-  const [date, setDate] = useState(existing?.date ?? b.today)
-  const [description, setDescription] = useState(existing?.description ?? '')
-  const [categoryId, setCategoryId] = useState(existing?.categoryId ?? '')
-  const [bucketId, setBucketId] = useState(existing?.bucketId ?? '')
-  const [accountId, setAccountId] = useState(existing?.accountId ?? '')
-  const [paidBy, setPaidBy] = useState(existing?.paidBy ?? me?.id ?? people[0]?.id ?? '')
-  const [ownership, setOwnership] = useState<Ownership>(existing?.ownership ?? JOINT_DEFAULT)
-  const [recurringId, setRecurringId] = useState(existing?.recurringId ?? '')
-  const [notes, setNotes] = useState(existing?.notes ?? '')
-  const [error, setError] = useState<string | null>(null)
-
-  const categories = household.categories.filter((c) => !c.archived && c.kind === (type === 'income' ? 'income' : 'expense'))
-  const planned = plan.recurring.filter((r) => !categoryId || r.categoryId === categoryId)
-
-  const changeType = (t: TransactionType) => {
-    setType(t)
-    setCategoryId('')
-    if (!existing) setOwnership(t === 'income' ? { type: 'personal', personId: paidBy } : JOINT_DEFAULT)
-  }
-
-  const linkPlanned = (id: string) => {
-    setRecurringId(id)
-    const item = plan.recurring.find((r) => r.id === id)
-    if (!item) return
-    setCategoryId(item.categoryId)
-    setOwnership(item.ownership)
-    if (!amount) setAmount(centsToInput(item.amount))
-    if (!description) setDescription(item.name)
-    if (!accountId && item.accountId) setAccountId(item.accountId)
-  }
-
-  const submit = async () => {
-    const cents = parseMoney(amount)
-    if (!cents || cents <= 0) return setError('Enter an amount greater than zero')
-    if (type !== 'savings' && !categoryId) return setError('Choose a category')
-    if (type === 'savings' && !bucketId) return setError('Choose a savings bucket')
-    const fallback =
-      type === 'savings'
-        ? household.buckets.find((x) => x.id === bucketId)?.name
-        : household.categories.find((c) => c.id === categoryId)?.name
-    const ok = await b.saveTransaction(
-      {
-        ...existing,
-        id: existing?.id ?? newId(),
-        date,
-        type,
-        amount: cents,
-        description: description.trim() || fallback || '',
-        categoryId: type === 'savings' ? undefined : categoryId,
-        bucketId: type === 'savings' ? bucketId : undefined,
-        accountId: accountId || undefined,
-        paidBy,
-        ownership,
-        recurringId: type === 'expense' && recurringId ? recurringId : undefined,
-        notes: notes.trim() || undefined,
-      },
-      existing,
-    )
-    if (ok) onClose()
-  }
-
-  const remove = async () => {
-    if (existing && confirm('Delete this transaction?') && (await b.deleteTransaction(existing))) onClose()
-  }
-
-  return (
-    <FormModal
-      title={existing ? 'Edit transaction' : 'Add transaction'}
-      onClose={onClose}
-      onSubmit={submit}
-      onDelete={existing ? remove : undefined}
-      error={error}
-    >
-      <Segmented
-        label="Type"
-        value={type}
-        onChange={changeType}
-        options={[
-          { value: 'expense', label: 'Expense' },
-          { value: 'income', label: 'Income' },
-          { value: 'savings', label: 'Savings' },
-        ]}
-      />
-      <div className="form-grid">
-        <Field label="Amount">
-          <MoneyInput value={amount} onChange={setAmount} required />
-        </Field>
-        <Field label="Date">
-          <input className="input" type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
-        </Field>
-      </div>
-      <Field label="Description">
-        <input className="input" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Woolworths" />
-      </Field>
-      <div className="form-grid">
-        {type === 'savings' ? (
-          <Field label="Bucket">
-            <select className="input" value={bucketId} onChange={(e) => setBucketId(e.target.value)} required>
-              <option value="">Choose…</option>
-              {household.buckets
-                .filter((x) => !x.archived && x.kind !== 'spending')
-                .map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.name}
-                  </option>
-                ))}
-            </select>
-          </Field>
-        ) : (
-          <Field label="Category">
-            <CategorySelect value={categoryId} onChange={setCategoryId} categories={categories} />
-          </Field>
-        )}
-        <Field label="Account">
-          <AccountSelect value={accountId} onChange={setAccountId} />
-        </Field>
-        <Field label={type === 'income' ? 'Received by' : 'Paid by'}>
-          <select className="input" value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
-            {people.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </div>
-      <Field label={type === 'income' ? 'Whose income' : 'Whose cost'} group>
-        <OwnershipPicker value={ownership} onChange={setOwnership} people={people} />
-      </Field>
-      {type === 'expense' && planned.length > 0 && (
-        <Field label="Planned item (optional)" hint="Links this actual to a recurring bill for projected vs actual">
-          <select className="input" value={recurringId} onChange={(e) => linkPlanned(e.target.value)}>
-            <option value="">—</option>
-            {planned.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name} ({formatMoney(r.amount)})
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      <Field label="Notes">
-        <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
-      </Field>
-    </FormModal>
-  )
-}
-
 function defaultSchedule(frequency: Schedule['frequency'], startDate: string): Schedule {
   return { frequency, startDate }
 }
@@ -277,6 +115,7 @@ export function RecurringForm({ existing, onClose }: { existing?: RecurringItem;
   const [amount, setAmount] = useState(centsToInput(existing?.amount))
   const [schedule, setSchedule] = useState<Schedule>(existing?.schedule ?? defaultSchedule('monthly', b.today))
   const [ownership, setOwnership] = useState<Ownership>(existing?.ownership ?? JOINT_DEFAULT)
+  const [paidBy, setPaidBy] = useState(() => (existing ? defaultPayer('recurring', existing) : JOINT_PAYER))
   const [accountId, setAccountId] = useState(existing?.accountId ?? '')
   const [notes, setNotes] = useState(existing?.notes ?? '')
   const [error, setError] = useState<string | null>(null)
@@ -293,6 +132,7 @@ export function RecurringForm({ existing, onClose }: { existing?: RecurringItem;
       amount: cents,
       schedule,
       ownership,
+      paidBy,
       accountId: accountId || undefined,
       notes: notes.trim() || undefined,
     })
@@ -330,7 +170,10 @@ export function RecurringForm({ existing, onClose }: { existing?: RecurringItem;
       </div>
       <ScheduleFields value={schedule} onChange={setSchedule} />
       <Field label="Whose cost" group>
-        <OwnershipPicker value={ownership} onChange={setOwnership} people={household.people} />
+        <OwnershipPicker value={ownership} onChange={setOwnership} people={household.people} jointLabel="👫 Shared" />
+      </Field>
+      <Field label="Usually paid by" group hint="Joint account = no one owes anyone; a person = the other owes their share">
+        <PayerPicker value={paidBy} onChange={setPaidBy} people={household.people} />
       </Field>
       <Field label="Notes">
         <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. 15th of each month" />
@@ -414,6 +257,7 @@ export function AllocationForm({ existing, onClose }: { existing?: Allocation; o
   const [amount, setAmount] = useState(centsToInput(existing?.amount))
   const [schedule, setSchedule] = useState<Schedule>(existing?.schedule ?? defaultSchedule('monthly', fyStart))
   const [ownership, setOwnership] = useState<Ownership>(existing?.ownership ?? JOINT_DEFAULT)
+  const [paidBy, setPaidBy] = useState(() => (existing ? defaultPayer('allocations', existing) : JOINT_PAYER))
   const [error, setError] = useState<string | null>(null)
 
   const submit = async () => {
@@ -427,6 +271,7 @@ export function AllocationForm({ existing, onClose }: { existing?: Allocation; o
       amount: cents,
       schedule,
       ownership,
+      paidBy,
     })
     if (ok) onClose()
   }
@@ -460,8 +305,11 @@ export function AllocationForm({ existing, onClose }: { existing?: Allocation; o
         </Field>
       </div>
       <ScheduleFields value={schedule} onChange={setSchedule} />
-      <Field label="Funded by" group>
-        <OwnershipPicker value={ownership} onChange={setOwnership} people={household.people} />
+      <Field label="Transferred from" group>
+        <PayerPicker value={paidBy} onChange={setPaidBy} people={household.people} />
+      </Field>
+      <Field label="Counts as whose savings" group>
+        <OwnershipPicker value={ownership} onChange={setOwnership} people={household.people} jointLabel="👫 Shared" />
       </Field>
     </FormModal>
   )

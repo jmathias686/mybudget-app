@@ -1,11 +1,16 @@
 import { useState } from 'react'
-import { TransactionForm } from '../components/forms'
-import { Card, EmptyState, Money, OwnershipBadge, PersonChip } from '../components/ui'
+import { EntryForm } from '../components/EntryForm'
+import { bucketIcon, categoryIcon } from '../components/icons'
+import { OccurrenceDialog } from '../components/OccurrenceDialog'
+import { Card, EmptyState, Money, OwnershipBadge, PayerChip } from '../components/ui'
 import { formatDate, monthLabel, monthOf } from '../domain/dates'
 import { formatMoney } from '../domain/money'
+import type { ScheduledEntry } from '../domain/scheduled'
 import type { Transaction, TransactionType } from '../domain/schema'
 import { scopedAmount } from '../domain/splits'
 import { useBudget } from '../state/budget'
+
+type Row = { t: Transaction; entry?: ScheduledEntry; visible: number }
 
 export function TransactionsPage() {
   const b = useBudget()
@@ -14,30 +19,40 @@ export function TransactionsPage() {
   const [type, setType] = useState<TransactionType | 'all'>('all')
   const [categoryId, setCategoryId] = useState('all')
   const [query, setQuery] = useState('')
+  const [showUpcoming, setShowUpcoming] = useState(false)
+  const [showSkipped, setShowSkipped] = useState(false)
   const [editing, setEditing] = useState<Transaction | null>(null)
+  const [occurrence, setOccurrence] = useState<ScheduledEntry | null>(null)
 
-  const catName = (id?: string) => household.categories.find((c) => c.id === id)?.name
-  const bucketName = (id?: string) => household.buckets.find((x) => x.id === id)?.name
-  const accountName = (id?: string) => household.accounts.find((x) => x.id === id)?.name
-
+  const category = (id?: string) => household.categories.find((c) => c.id === id)
+  const bucket = (id?: string) => household.buckets.find((x) => x.id === id)
+  const person = (id: string) => household.people.find((p) => p.id === id)
   const q = query.trim().toLowerCase()
-  const rows = b.transactions
-    .filter((t) => month === 'all' || monthOf(t.date) === month)
-    .filter((t) => type === 'all' || t.type === type)
-    .filter((t) => categoryId === 'all' || t.categoryId === categoryId)
-    .filter((t) => !q || `${t.description} ${t.notes ?? ''} ${catName(t.categoryId) ?? ''}`.toLowerCase().includes(q))
-    .map((t) => ({ t, visible: scopedAmount(t.amount, t.ownership, scope, ctx) }))
+
+  const candidates: Array<Omit<Row, 'visible'>> = [
+    ...b.transactions.map((t) => ({ t })),
+    ...b.scheduled
+      .filter((e) => (showUpcoming || e.date <= today) && (showSkipped || !e.skipped))
+      .map((e) => ({ t: e.tx, entry: e })),
+  ]
+  const rows: Row[] = candidates
+    .filter(({ t }) => month === 'all' || monthOf(t.date) === month)
+    .filter(({ t }) => type === 'all' || t.type === type)
+    .filter(({ t }) => categoryId === 'all' || t.categoryId === categoryId)
+    .filter(({ t }) => !q || `${t.description} ${t.notes ?? ''} ${category(t.categoryId)?.name ?? ''}`.toLowerCase().includes(q))
+    .map((r) => ({ ...r, visible: scopedAmount(r.t.amount, r.t.ownership, scope, ctx) }))
     .filter((r) => r.visible !== 0)
     .sort((x, y) => y.t.date.localeCompare(x.t.date))
 
-  const totals = rows.reduce(
+  const counted = rows.filter((r) => !r.entry || (!r.entry.skipped && r.entry.date <= today))
+  const totals = counted.reduce(
     (acc, { t, visible }) => {
       acc[t.type] += visible
       return acc
     },
     { expense: 0, income: 0, savings: 0 },
   )
-  const byDay = new Map<string, typeof rows>()
+  const byDay = new Map<string, Row[]>()
   for (const r of rows) byDay.set(r.t.date, [...(byDay.get(r.t.date) ?? []), r])
 
   return (
@@ -58,7 +73,7 @@ export function TransactionsPage() {
       </div>
 
       <Card>
-        <div className="form-grid">
+        <div className="filter-grid">
           <select className="input" aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)}>
             <option value="all">Whole financial year</option>
             {months.map((m) => (
@@ -83,43 +98,62 @@ export function TransactionsPage() {
           </select>
           <input className="input" type="search" placeholder="Search…" aria-label="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
+        <div className="row small" style={{ marginTop: 10 }}>
+          <label className="row">
+            <input type="checkbox" checked={showUpcoming} onChange={(e) => setShowUpcoming(e.target.checked)} /> Show upcoming
+          </label>
+          <label className="row">
+            <input type="checkbox" checked={showSkipped} onChange={(e) => setShowSkipped(e.target.checked)} /> Show skipped
+          </label>
+          <span className="muted">🔁 = regular series, counted automatically – tap to change or skip</span>
+        </div>
       </Card>
 
       <Card>
         {rows.length === 0 ? (
-          <EmptyState title="No transactions match">Use “+ Add” to record income, an expense or a savings transfer.</EmptyState>
+          <EmptyState title="Nothing here yet">Use “+ Add” for one-off spending, or set up regular income and bills on the Plan page.</EmptyState>
         ) : (
           [...byDay.entries()].map(([date, items]) => (
             <div key={date}>
               <div className="tx-day">{formatDate(date)}</div>
-              {items.map(({ t, visible }) => {
-                const payer = household.people.find((p) => p.id === t.paidBy)
-                const sign = t.type === 'income' ? '+' : '−'
+              {items.map(({ t, entry, visible }) => {
+                const isUpcoming = !!entry && entry.date > today
+                const icon = t.type === 'savings' ? bucketIcon(bucket(t.bucketId)) : categoryIcon(category(t.categoryId))
+                const accent = t.ownership.type === 'joint' ? 'var(--joint)' : person(t.ownership.personId)?.colour
                 return (
                   <button
                     key={t.id}
-                    className="tx-row"
-                    style={{ borderLeftColor: t.ownership.type === 'joint' ? 'var(--joint)' : payer?.colour }}
-                    onClick={() => setEditing(t)}
+                    className={`tx-row ${entry?.skipped ? 'is-skipped' : ''} ${isUpcoming ? 'is-upcoming' : ''}`}
+                    style={{ borderLeftColor: accent }}
+                    onClick={() => (entry ? setOccurrence(entry) : setEditing(t))}
                   >
-                    <div>
-                      <div className="tx-title">{t.description || catName(t.categoryId) || bucketName(t.bucketId)}</div>
-                      <div className="row small muted" style={{ marginTop: 4 }}>
-                        <span>{t.type === 'savings' ? `Savings › ${bucketName(t.bucketId) ?? ''}` : catName(t.categoryId)}</span>
-                        {accountName(t.accountId) && <span>· {accountName(t.accountId)}</span>}
+                    <span className="tx-icon" aria-hidden>
+                      {icon}
+                    </span>
+                    <span className="tx-main">
+                      <span className="tx-title">
+                        {entry && <span title="Regular series">🔁 </span>}
+                        {t.description || category(t.categoryId)?.name || bucket(t.bucketId)?.name}
+                      </span>
+                      <span className="tx-meta small muted">
+                        <span>{t.type === 'savings' ? `Savings › ${bucket(t.bucketId)?.name ?? ''}` : category(t.categoryId)?.name}</span>
                         <OwnershipBadge ownership={t.ownership} people={household.people} ctx={ctx} />
-                        <span className="hide-mobile">
-                          paid by <PersonChip person={payer} />
+                        <span className="row" style={{ gap: 4 }}>
+                          {t.type === 'income' ? 'to' : t.type === 'savings' ? 'from' : 'paid by'}{' '}
+                          <PayerChip payerId={t.paidBy} people={household.people} />
                         </span>
-                      </div>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <div className={`num ${t.type === 'income' ? 'pos' : ''}`} style={{ fontWeight: 700 }}>
-                        {sign}
+                        {isUpcoming && <span className="chip">Upcoming</span>}
+                        {entry?.skipped && <span className="chip">Skipped</span>}
+                        {entry?.edited && <span className="chip">Edited</span>}
+                      </span>
+                    </span>
+                    <span className="tx-amount">
+                      <span className={`num ${t.type === 'income' ? 'pos' : ''}`} style={{ fontWeight: 700 }}>
+                        {t.type === 'income' ? '+' : '−'}
                         {formatMoney(visible)}
-                      </div>
-                      {visible !== t.amount && <div className="small muted num">of {formatMoney(t.amount)}</div>}
-                    </div>
+                      </span>
+                      {visible !== t.amount && <span className="small muted num">of {formatMoney(t.amount)}</span>}
+                    </span>
                   </button>
                 )
               })}
@@ -127,7 +161,8 @@ export function TransactionsPage() {
           ))
         )}
       </Card>
-      {editing && <TransactionForm existing={editing} onClose={() => setEditing(null)} />}
+      {editing && <EntryForm existing={editing} onClose={() => setEditing(null)} />}
+      {occurrence && <OccurrenceDialog entry={occurrence} onClose={() => setOccurrence(null)} />}
     </>
   )
 }

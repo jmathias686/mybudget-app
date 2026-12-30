@@ -45,6 +45,19 @@ const accountOwnershipSchema = z.discriminatedUnion('type', [
 
 const overridesSchema = z.record(z.string(), cents)
 
+/** Per-occurrence change to a series, keyed by the occurrence's original scheduled date (Outlook-style). */
+export const occurrenceExceptionSchema = z.object({
+  skip: z.boolean().optional(),
+  amount: cents.nonnegative().optional(),
+  date: isoDate.optional(),
+  paidBy: z.string().optional(),
+  note: z.string().optional(),
+})
+const exceptionsSchema = z.record(z.string(), occurrenceExceptionSchema)
+
+/** `paidBy` value meaning "paid from joint money" – creates no who-owes-whom balance. */
+export const JOINT_PAYER = 'joint'
+
 const audit = {
   createdAt: z.string(),
   createdBy: z.string(),
@@ -130,6 +143,7 @@ export const incomeSourceSchema = z.object({
     })
     .optional(),
   overrides: overridesSchema.optional(),
+  exceptions: exceptionsSchema.optional(),
   notes: z.string().optional(),
   ...audit,
 })
@@ -141,8 +155,11 @@ export const recurringItemSchema = z.object({
   amount: cents.nonnegative(),
   schedule: scheduleSchema,
   ownership: ownershipSchema,
+  /** Who normally pays: a person id or JOINT_PAYER. Defaults to the owner (personal) or joint money (joint). */
+  paidBy: z.string().optional(),
   accountId: z.string().optional(),
   overrides: overridesSchema.optional(),
+  exceptions: exceptionsSchema.optional(),
   notes: z.string().optional(),
   ...audit,
 })
@@ -153,7 +170,9 @@ export const allocationSchema = z.object({
   amount: cents.nonnegative(),
   schedule: scheduleSchema,
   ownership: ownershipSchema,
+  paidBy: z.string().optional(),
   overrides: overridesSchema.optional(),
+  exceptions: exceptionsSchema.optional(),
   notes: z.string().optional(),
   ...audit,
 })
@@ -219,6 +238,7 @@ export type HouseholdDoc = z.infer<typeof householdDocSchema>
 export type IncomeSource = z.infer<typeof incomeSourceSchema>
 export type RecurringItem = z.infer<typeof recurringItemSchema>
 export type Allocation = z.infer<typeof allocationSchema>
+export type OccurrenceException = z.infer<typeof occurrenceExceptionSchema>
 export type PlanDoc = z.infer<typeof planDocSchema>
 export type TransactionType = (typeof TRANSACTION_TYPES)[number]
 export type Transaction = z.infer<typeof transactionSchema>

@@ -9,11 +9,12 @@
 - [x] UI skeleton: login, setup wizard, forced password change, dashboard charts, transactions, plan grid, shared balances, goals, settings (members, password, token)
 
 ## Phase 1 – Daily use
-- [ ] Edit/delete for recurring items, income sources and allocations (add exists)
+- [x] Scheduled series assumed as actuals, with Outlook-style edit/skip/this & following/delete series
+- [x] Phone-friendly add dialog (who paid, for whom, category chips, goal tiles, repeats)
+- [x] Phone layouts for Plan (month view) and Transactions
+- [x] Start a new FY plan from the previous one
 - [ ] Month cell overrides in the Plan grid (click to edit)
-- [ ] Mark a planned bill as paid → creates the actual transaction (`recurringId` link)
 - [ ] Accounts / categories / buckets CRUD in Settings
-- [ ] Copy plan to next FY
 - [ ] PWA: installable on phone home screen, offline read-only cache (encrypted)
 
 ## Phase 2 – Insights

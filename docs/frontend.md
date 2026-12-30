@@ -73,10 +73,19 @@ Charts:
 ### Transactions
 * Filters: month, type, person/joint, category, account, text search.
 * Rows grouped by date: description, category chip, account, payer avatar, **Joint 50/50** badge, amount (red/green).
-* **Quick-add dialog** (also from the global + button): type (Expense / Income / Savings), amount, date (default today),
-  description, category, account, paid by, **Personal ▸ person | Joint ▸ split** (default = household split), optional link to a planned recurring item.
+* Rows from regular series are marked 🔁 and counted automatically; *Show upcoming* / *Show skipped* toggles.
+  Tapping a 🔁 row opens the **occurrence dialog**: change amount/date/payer and save to *This one*, *This & following* or
+  *All occurrences*; *Skip this one*; *Delete this & following*; *Delete series*; or edit the series details.
+* **Add dialog** (global + button), designed for one-handed phone use:
+  1. Tiles: 💸 Expense · 💰 Income · 🏦 Savings
+  2. Large amount field
+  3. Chips: *Who paid?* (each person or 🤝 Joint account) · *Who is it for?* (a person or 👫 Shared + split, with a live
+     "Alex $32.10, Sam $32.10" preview) · *What was it for?* (category chips with icons) or *Into which goal?* (goal tiles)
+  4. Date and **Repeats** (doesn't repeat / weekly / fortnightly / monthly / …) – repeating entries become a series
 
 ### Plan (FY budget) – the spreadsheet view
+On phones the grid becomes a **month view**: a swipeable strip of months, that month's Budget-sheet summary, and lists of
+incomes, regular expenses and savings with the month's amount (tap to edit the series).
 * **Income** table: person, source, pay cycle, net per pay, next pay date, months with 3 pays highlighted.
 * **Recurring expenses** grid grouped by category group: rows = items, columns = Jul…Jun + FY total, cells computed from
   the schedule (months with an extra weekly/fortnightly payment are highlighted). Each row shows owner/split, frequency and account;

@@ -1,5 +1,5 @@
 import { addMonthsClamped, dayNumber, fromDayNumber, monthEnd, monthStart, parseISO } from './dates'
-import type { Cents, Frequency, ISODate, Schedule, YearMonth } from './schema'
+import type { Cents, Frequency, ISODate, OccurrenceException, Schedule, YearMonth } from './schema'
 
 type Step = { unit: 'day' | 'month'; n: number }
 
@@ -81,13 +81,47 @@ export interface PlannedLine {
   amount: Cents
   schedule: Schedule
   overrides?: Record<string, Cents>
+  exceptions?: Record<string, OccurrenceException>
 }
 
-/** Planned amount for a month: an explicit override wins, otherwise occurrences × amount. */
+export interface EffectiveOccurrence {
+  /** Scheduled date – the stable identity of the occurrence. */
+  originalDate: ISODate
+  /** Date after any move. */
+  date: ISODate
+  amount: Cents
+  skipped: boolean
+  exception?: OccurrenceException
+}
+
+/** Occurrences whose effective (possibly moved) date is within [from, to], with per-occurrence exceptions applied. */
+export function effectiveOccurrences(
+  line: PlannedLine,
+  from: ISODate,
+  to: ISODate,
+  { includeSkipped = false }: { includeSkipped?: boolean } = {},
+): EffectiveOccurrence[] {
+  const originals = new Set(occurrences(line.schedule, from, to))
+  for (const [key, ex] of Object.entries(line.exceptions ?? {})) {
+    if (ex.date && ex.date >= from && ex.date <= to) originals.add(key)
+  }
+  const out: EffectiveOccurrence[] = []
+  for (const originalDate of originals) {
+    const ex = line.exceptions?.[originalDate]
+    const date = ex?.date ?? originalDate
+    if (date < from || date > to) continue
+    const skipped = ex?.skip === true
+    if (skipped && !includeSkipped) continue
+    out.push({ originalDate, date, amount: ex?.amount ?? line.amount, skipped, exception: ex })
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date))
+}
+
+/** Planned amount for a month: a month override wins, otherwise the sum of its (exception-adjusted) occurrences. */
 export function amountInMonth(line: PlannedLine, month: YearMonth): Cents {
   const override = line.overrides?.[month]
   if (override !== undefined) return override
-  return countInMonth(line.schedule, month) * line.amount
+  return effectiveOccurrences(line, monthStart(month), monthEnd(month)).reduce((s, o) => s + o.amount, 0)
 }
 
 /** First occurrence on or after `date` (looks ahead up to ~2 years). */
