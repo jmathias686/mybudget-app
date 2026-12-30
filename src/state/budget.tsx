@@ -18,7 +18,7 @@ import {
   type Transaction,
   type YearMonth,
 } from '../domain/schema'
-import type { Scope, SplitContext } from '../domain/splits'
+import { freezeOwnership, type Scope, type SplitContext } from '../domain/splits'
 import { loadPrefs, savePrefs } from './prefs'
 import { useSession, useUnlocked } from './session'
 
@@ -38,9 +38,12 @@ interface BudgetApi {
   setScope(scope: Scope): void
   ctx: SplitContext
   me: Person | undefined
-  /** All transactions / settlements in the loaded FY. */
+  /** Transactions / settlements in the selected FY. */
   transactions: Transaction[]
   settlements: Settlement[]
+  /** Every recorded transaction / settlement (all years) – used for who-owes-whom balances. */
+  allTransactions: Transaction[]
+  allSettlements: Settlement[]
   saving: boolean
   error: string | null
   clearError(): void
@@ -86,18 +89,16 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
         const household = await backend.read(docPath.household, householdDocSchema)
         if (!household) throw new Error('Household data not found on the data branch')
         const year = fy ?? fyOf(today, household.settings.fyStartMonth)
-        const months = fyMonths(year, household.settings.fyStartMonth)
+        // Every existing ledger month is loaded: the FY views use their months, joint balances use all history.
+        const ledgerPaths = await backend.list('ledger')
         const [plan, ...ledgerDocs] = await Promise.all([
           backend.read(docPath.plan(year), planDocSchema),
-          ...months.map((m) => backend.read(docPath.ledger(m), ledgerDocSchema)),
+          ...ledgerPaths.map((path) => backend.read(path, ledgerDocSchema)),
         ])
         if (cancelled) return
-        setData({
-          household,
-          plan: (plan as PlanDoc | null) ?? createPlan(year),
-          ledgers: Object.fromEntries(months.map((m, i) => [m, (ledgerDocs[i] as LedgerDoc | null) ?? undefined])),
-          fy: year,
-        })
+        const ledgers: Record<YearMonth, LedgerDoc | undefined> = {}
+        for (const doc of ledgerDocs as Array<LedgerDoc | null>) if (doc) ledgers[doc.month] = doc
+        setData({ household, plan: (plan as PlanDoc | null) ?? createPlan(year), ledgers, fy: year })
         if (fy === null) setFyState(year)
         setAutoLockMinutes(household.settings.autoLockMinutes)
       } catch (err) {
@@ -138,6 +139,8 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
     if (!data) return null
     const months = fyMonths(data.fy, data.household.settings.fyStartMonth)
     const ledgerList = months.map((m) => data.ledgers[m]).filter((l): l is LedgerDoc => !!l)
+    const allLedgers = Object.values(data.ledgers).filter((l): l is LedgerDoc => !!l)
+    const ctx = buildSplitContext(data.household, data.plan, data.fy)
     const validScope: Scope =
       scope.kind === 'person' && !data.household.people.some((p) => p.id === scope.personId) ? { kind: 'household' } : scope
     return {
@@ -153,25 +156,28 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
         setScopeState(s)
         savePrefs({ scope: s })
       },
-      ctx: buildSplitContext(data.household, data.plan, data.fy),
+      ctx,
       me,
       transactions: ledgerList.flatMap((l) => l.transactions),
       settlements: ledgerList.flatMap((l) => l.settlements),
+      allTransactions: allLedgers.flatMap((l) => l.transactions),
+      allSettlements: allLedgers.flatMap((l) => l.settlements),
       saving,
       error,
       clearError: () => setError(null),
 
       saveTransaction: (draft, previous) =>
         run(async () => {
-          const tx = stamp<Transaction>(draft, actor)
+          const tx = stamp<Transaction>({ ...draft, ownership: freezeOwnership(draft.ownership, ctx) }, actor)
           const month = monthOf(tx.date)
-          if (previous && monthOf(previous.date) !== month) {
-            await updateLedger(monthOf(previous.date), (l) => ({ ...l, transactions: removeById(l.transactions, previous.id) }))
-          }
+          // Write the new month before removing from the old one: a failure in between leaves a duplicate, never a loss.
           await updateLedger(month, (l) => ({
             ...l,
             transactions: upsertById(l.transactions, tx).sort((a, b) => a.date.localeCompare(b.date)),
           }))
+          if (previous && monthOf(previous.date) !== month) {
+            await updateLedger(monthOf(previous.date), (l) => ({ ...l, transactions: removeById(l.transactions, previous.id) }))
+          }
         }),
 
       deleteTransaction: (tx) =>

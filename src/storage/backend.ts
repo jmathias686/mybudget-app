@@ -4,6 +4,8 @@ import type { ZodType } from 'zod'
 export interface Backend {
   readonly kind: 'github' | 'memory'
   read<T>(path: string, schema: ZodType<T>): Promise<T | null>
+  /** Logical paths of the documents directly under `dir` (e.g. `ledger` -> `ledger/2026-07`). */
+  list(dir: string): Promise<string[]>
   /**
    * Applies `mutate` to the latest version of a document and persists it.
    * On a concurrent-edit conflict the latest version is re-fetched and `mutate` is re-applied.

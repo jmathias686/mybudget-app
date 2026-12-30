@@ -4,15 +4,18 @@ import type { Backend } from './backend'
 import { ConflictError, type RemoteFile } from './github'
 
 const MAX_RETRIES = 3
+const ENC_SUFFIX = '.enc.json'
 
-export const encryptedFilePath = (path: string) => `${path}.enc.json`
+export const encryptedFilePath = (path: string) => `${path}${ENC_SUFFIX}`
 
 /** The subset of GitHubClient used here (keeps the backend testable with an in-memory fake). */
 export interface FileStore {
   getFile(path: string): Promise<RemoteFile | null>
   putFile(path: string, text: string, sha: string | undefined, message: string): Promise<string>
   getSha(path: string): Promise<string | null>
+  listDir(path: string): Promise<string[]>
 }
+
 
 /** Reads/writes AES-GCM encrypted JSON documents on the GitHub data branch. */
 export class EncryptedBackend implements Backend {
@@ -49,6 +52,11 @@ export class EncryptedBackend implements Backend {
 
   async read<T>(path: string, schema: ZodType<T>): Promise<T | null> {
     return (await this.#fetch(path, schema)).doc
+  }
+
+  async list(dir: string): Promise<string[]> {
+    const names = await this.#gh.listDir(dir)
+    return names.filter((n) => n.endsWith(ENC_SUFFIX)).map((n) => `${dir}/${n.slice(0, -ENC_SUFFIX.length)}`)
   }
 
   async update<T>(path: string, schema: ZodType<T>, mutate: (current: T | null) => T): Promise<T> {

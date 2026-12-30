@@ -76,6 +76,21 @@ export function splitAmount(amount: Cents, ownership: Ownership, ctx: SplitConte
   return allocateCents(amount, resolved.weights, ctx.personIds)
 }
 
+/**
+ * Pins a joint split to concrete percentages. Applied to actual transactions when saved, so later changes to the
+ * household default split or planned incomes never re-split past (possibly already settled) costs.
+ */
+export function freezeOwnership(ownership: Ownership, ctx: SplitContext): Ownership {
+  if (ownership.type !== 'joint' || ownership.split.method === 'fixed' || ownership.split.method === 'weights') return ownership
+  const resolved = resolveSplit(ownership.split, ctx)
+  if (resolved.kind === 'fixed') return { type: 'joint', split: { method: 'fixed', amounts: resolved.amounts } }
+  const total = ctx.personIds.reduce((s, id) => s + (resolved.weights[id] ?? 0), 0)
+  const weights = Object.fromEntries(
+    ctx.personIds.map((id) => [id, total > 0 ? Math.round(((resolved.weights[id] ?? 0) / total) * 10_000) / 100 : 0]),
+  )
+  return { type: 'joint', split: { method: 'weights', weights } }
+}
+
 /** The part of `amount` that is visible in the selected scope. */
 export function scopedAmount(amount: Cents, ownership: Ownership, scope: Scope, ctx: SplitContext): Cents {
   switch (scope.kind) {

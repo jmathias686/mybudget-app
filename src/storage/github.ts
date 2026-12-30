@@ -124,6 +124,15 @@ export class GitHubClient {
     return json.content.sha
   }
 
+  /** Names of the files directly inside a directory (empty when it doesn't exist). */
+  async listDir(path: string): Promise<string[]> {
+    const res = await this.#request('GET', `${this.#contentsUrl(path)}?ref=${encodeURIComponent(this.config.branch)}`)
+    if (res.status === 404) return []
+    if (!res.ok) throw await toError(res)
+    const json = (await res.json()) as Array<{ name: string; type: string }> | { type: string }
+    return Array.isArray(json) ? json.filter((e) => e.type === 'file').map((e) => e.name) : []
+  }
+
   /** Current blob sha of a file without downloading/decoding it, or null if missing. */
   async getSha(path: string): Promise<string | null> {
     return (await this.getFile(path))?.sha ?? null

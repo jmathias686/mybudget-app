@@ -3,6 +3,7 @@ import { addDays, fyMonths, fyOf, fyRange, monthEnd, monthOf, monthStart, todayI
 import { createHousehold } from './defaults'
 import { buildSplitContext } from './projections'
 import { occurrences } from './recurrence'
+import { freezeOwnership } from './splits'
 import { newId, stamp } from './records'
 import type {
   Allocation,
@@ -139,8 +140,9 @@ export function buildDemoData(today = todayISO()): DemoData {
   const vary = (amount: number, pct = 0) => Math.max(100, Math.round(amount * (1 + (rng() - 0.5) * 2 * pct)))
   const pick = <T,>(xs: T[]) => xs[Math.floor(rng() * xs.length)]
   const txns: Transaction[] = []
+  const splitCtx = buildSplitContext(household, plan, fy)
   const tx = (t: Omit<Transaction, 'id' | 'createdAt' | 'createdBy' | 'updatedAt' | 'updatedBy'>) =>
-    txns.push(stamp<Transaction>({ id: newId(), ...t }, t.paidBy))
+    txns.push(stamp<Transaction>({ id: newId(), ...t, ownership: freezeOwnership(t.ownership, splitCtx) }, t.paidBy))
 
   const months = fyMonths(fy, fyStart).filter((m) => monthStart(m) <= today)
 
@@ -223,8 +225,7 @@ export function buildDemoData(today = todayISO()): DemoData {
   if (months.length >= 3) {
     const settleMonth = months[months.length - 3]
     const date = `${settleMonth}-28`
-    const ctx = buildSplitContext(household, plan, fy)
-    const [settle] = settleUp(jointBalances(txns.filter((t) => t.date <= date), [], ctx))
+    const [settle] = settleUp(jointBalances(txns.filter((t) => t.date <= date), [], splitCtx))
     if (settle) {
       settlements[settleMonth] = [stamp({ id: newId(), date, ...settle, note: 'Monthly settle-up' }, settle.from)]
     }

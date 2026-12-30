@@ -176,7 +176,7 @@ interface Transaction extends Audit {
   bucketId?: string                           // savings contributions
   accountId?: string
   paidBy: PersonId                            // who actually paid / received
-  ownership: Ownership                        // whose cost it is (personal or joint + split)
+  ownership: Ownership                        // whose cost it is; joint splits are frozen to concrete weights on save
   recurringId?: string                        // links an actual to its planned item
   tags?: string[]
   notes?: string
@@ -198,8 +198,15 @@ All in [`src/domain`](../src/domain) as pure functions with unit tests.
 | `splitAmount(amount, ownership, ctx)` | `{ personId: cents }` – largest-remainder rounding so shares always sum to the total |
 | `projectMonth(plan, household, month, scope, ctx)` | Planned income (per person), expenses (per category / group / owner), allocations (per bucket); `netOf`, `remainingOf`, `allocatedPctOf` derive the Budget-sheet rows |
 | `actualMonth(transactions, household, month, scope, ctx)` | Same shape from transactions |
-| `jointBalances(transactions, settlements, ctx)` + `settleUp()` | Net position per person (`+` = is owed) and the transfers that settle it ("Sam owes Alex $X") |
+| `jointBalances(allTransactions, allSettlements, ctx)` + `settleUp()` | Net position per person (`+` = is owed) and the transfers that settle it ("Sam owes Alex $X") |
 | `savingsRateOf`, `housingRatioOf`, `plannedSpendOf` | Dashboard KPIs |
+
+**Frozen splits**: plan items keep rules like `household-default` / `income-ratio` so projections follow the current settings,
+but an actual `Transaction` stores the *resolved* percentages when saved. Changing the default split or planned incomes later never
+re-splits past (possibly already settled) costs.
+
+**Balances are all-time**: who-owes-whom is computed over every `ledger/*` month (the app lists the folder), not just the selected FY,
+so settling June's costs in July works across the FY boundary.
 
 **Person scope**: every amount can be viewed for the *household*, a single *person* (their personal items + their share of joint items) or *joint only*.
 

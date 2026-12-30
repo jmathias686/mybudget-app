@@ -21,6 +21,7 @@
 - [ ] Per-account cash-flow view (replaces the per-bank SUMIF rows of the spreadsheet)
 - [ ] Goal projections (completion date from contribution rate)
 - [ ] Budget alerts (category over plan by > X%)
+- [ ] Balance snapshots / cached ledgers so login doesn't fetch every historical month as history grows
 
 ## Phase 3 – Import & tools
 - [ ] Bank CSV import with category rules (match description → category/ownership)

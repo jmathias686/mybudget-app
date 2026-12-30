@@ -3,8 +3,8 @@ import { jointBalances, settleUp } from './balances'
 import { createHousehold, createPlan } from './defaults'
 import { stamp } from './records'
 import { actualMonth, allocatedPctOf, buildSplitContext, netOf, projectMonth, remainingOf } from './projections'
-import type { Ownership, PlanDoc, Transaction } from './schema'
-import { allocateCents, scopedAmount, splitAmount, type SplitContext } from './splits'
+import type { Ownership, PlanDoc, Settlement, Transaction } from './schema'
+import { allocateCents, freezeOwnership, scopedAmount, splitAmount, type SplitContext } from './splits'
 
 const ctx: SplitContext = {
   personIds: ['a', 'b'],
@@ -56,6 +56,18 @@ describe('jointBalances', () => {
     )
     expect(balances).toEqual({ a: 15_00, b: -15_00 })
     expect(settleUp(balances)).toEqual([{ from: 'b', to: 'a', amount: 15_00 }])
+  })
+
+  it('keeps a settled balance settled after the default split changes (splits are frozen on actuals)', () => {
+    const rent = tx({ amount: 2000_00, paidBy: 'a', ownership: freezeOwnership(joint('household-default'), ctx) })
+    const settled = [stamp<Settlement>({ id: 's', date: '2026-07-31', from: 'b', to: 'a', amount: 1000_00 }, 'b')]
+    expect(jointBalances([rent], settled, ctx)).toEqual({ a: 0, b: 0 })
+
+    const nowByIncome: SplitContext = { ...ctx, defaultSplit: { method: 'income-ratio' } }
+    expect(jointBalances([rent], settled, nowByIncome)).toEqual({ a: 0, b: 0 })
+    // Without freezing, the same change would reopen the debt.
+    const unfrozen = { ...rent, ownership: joint('household-default') }
+    expect(jointBalances([unfrozen], settled, nowByIncome)).toEqual({ a: -200_00, b: 200_00 })
   })
 })
 

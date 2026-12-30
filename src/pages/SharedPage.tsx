@@ -65,10 +65,10 @@ function DefaultSplitEditor() {
 
 export function SharedPage() {
   const b = useBudget()
-  const { household, ctx, transactions, settlements } = b
+  const { household, ctx, transactions, settlements, allTransactions, allSettlements } = b
   const people = household.people
   const person = (id: string) => people.find((p) => p.id === id)
-  const balances = jointBalances(transactions, settlements, ctx)
+  const balances = jointBalances(allTransactions, allSettlements, ctx)
   const transfers = settleUp(balances)
   const [settling, setSettling] = useState<{ from: string; to: string; amount: number } | null>(null)
 
@@ -83,9 +83,9 @@ export function SharedPage() {
       </div>
 
       <div className="grid grid-2">
-        <Card title="Balance this financial year">
+        <Card title="Balance (all time)">
           {transfers.length === 0 ? (
-            <EmptyState title="All square 🎉">No one owes anything for this FY.</EmptyState>
+            <EmptyState title="All square 🎉">No one owes anything.</EmptyState>
           ) : (
             <div className="stack">
               {transfers.map((t) => (
@@ -181,7 +181,7 @@ export function SharedPage() {
         )}
       </Card>
 
-      <Card title="Settlements">
+      <Card title="Settlements this financial year">
         {settlements.length === 0 ? (
           <EmptyState title="No settlements recorded" />
         ) : (

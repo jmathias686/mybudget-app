@@ -43,7 +43,7 @@ export function DashboardPage() {
   const ytdActual = totalFigures(ytd.map((r) => r.actual))
   const fyPlan = totalFigures(rows.map((r) => r.plan))
 
-  const balances = jointBalances(b.transactions, b.settlements, ctx)
+  const balances = jointBalances(b.allTransactions, b.allSettlements, ctx)
   const [owed] = settleUp(balances)
   const person = (id: string) => household.people.find((p) => p.id === id)
 
@@ -144,7 +144,7 @@ export function DashboardPage() {
           }
         />
         <Stat
-          label={`Joint balance ${monthLabel(months[0], 'short-year')}–now`}
+          label="Joint balance"
           value={owed ? <Money cents={owed.amount} /> : 'Settled'}
           sub={
             owed ? (

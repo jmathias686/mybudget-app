@@ -16,6 +16,9 @@ class FakeStore implements FileStore {
   async getSha(path: string) {
     return this.files.get(path)?.sha ?? null
   }
+  async listDir(dir: string) {
+    return [...this.files.keys()].filter((k) => k.startsWith(`${dir}/`)).map((k) => k.slice(dir.length + 1))
+  }
   async putFile(path: string, text: string, sha: string | undefined) {
     const current = this.files.get(path)
     if ((current?.sha ?? undefined) !== sha) throw new ConflictError(current ? 409 : 422)
@@ -54,6 +57,7 @@ describe('EncryptedBackend', () => {
     const raw = store.files.get('plans/FY2027.enc.json')!.text
     expect(raw).not.toContain('Salary')
     expect((await backend.read('plans/FY2027', planDocSchema))?.incomes[0].name).toBe('Salary')
+    expect(await backend.list('plans')).toEqual(['plans/FY2027'])
   })
 
   it('re-applies the mutation on a concurrent edit so neither change is lost', async () => {
