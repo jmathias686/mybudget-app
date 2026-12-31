@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router'
 import { AccountForm } from '../components/AccountForm'
 import { accountLabel } from '../components/accountMeta'
 import { InterestPrincipalChart, MortgageProjectionChart } from '../components/charts'
@@ -8,8 +9,10 @@ import { LoanBalanceForm, LoanForm } from '../components/LoanForm'
 import { LoanRepaymentCheck } from '../components/LoanRepaymentCheck'
 import { useLoanView } from '../components/loanView'
 import { Alert, Card, EmptyState, Field, Money, Stat } from '../components/ui'
-import { formatDate } from '../domain/dates'
-import { formatMoney, formatPct, parseMoney } from '../domain/money'
+import { formatDate, fyLabel } from '../domain/dates'
+import { loanSeries, possibleRepaymentSeries } from '../domain/loans'
+import { formatMoney, formatPct, parseMoney, sum } from '../domain/money'
+import { FREQUENCY_LABELS } from '../domain/recurrence'
 import type { WhatIf } from '../domain/mortgage'
 import type { Account, Loan } from '../domain/schema'
 import { useBudget } from '../state/budget'
@@ -23,6 +26,103 @@ function duration(months: number | null) {
   return [y ? `${y} yr` : '', m ? `${m} mo` : ''].filter(Boolean).join(' ') || 'under a month'
 }
 const monthYear = (d: string | null) => (d ? formatDate(d).replace(/^\d+ /, '') : 'Not repaid')
+
+/** The regular expenses that count this loan's repayments in the selected financial year. */
+function LoanRepaymentsCard({ loan, onEdit }: { loan: Loan; onEdit: () => void }) {
+  const b = useBudget()
+  const { household, plan, today } = b
+  const [linkId, setLinkId] = useState('')
+  const parts = loanSeries(loan, b.plans, plan)
+  const ids = new Set(parts.map((p) => p.id))
+  const entries = b.scheduled.filter((e) => e.kind === 'recurring' && ids.has(e.itemId) && !e.skipped)
+  const upcoming = entries.filter((e) => e.date >= today).slice(0, 6)
+  const current = parts.find((p) => p.schedule.startDate <= today && (!p.schedule.endDate || p.schedule.endDate >= today))
+  const account = (id?: string) => household.accounts.find((a) => a.id === id)?.name ?? '—'
+  const others = possibleRepaymentSeries(loan, household, b.plans, plan)
+
+  return (
+    <Card title="Repayments counted as expenses" actions={<Link to="/recurring">Recurring →</Link>}>
+      {!loan.countRepayments ? (
+        <span className="small muted">
+          Repayments aren’t counted as expenses for this loan.{' '}
+          <button className="btn btn-sm btn-ghost" onClick={onEdit}>
+            Turn on
+          </button>
+        </span>
+      ) : parts.length === 0 ? (
+        <EmptyState title={`No repayments counted in ${fyLabel(b.fy)}`}>Use the banner above or Edit the loan to count them.</EmptyState>
+      ) : (
+        <div className="stack" style={{ gap: 10 }}>
+          <div className="row small">
+            <span>
+              {fyLabel(b.fy)}: <strong>{entries.length}</strong> repayments · <strong>{formatMoney(sum(entries.map((e) => e.amount)), { cents: false })}</strong>
+            </span>
+            {current && current.amount !== loan.repayment && (
+              <span className="chip neg">
+                Counting {formatMoney(current.amount)} but the loan says {formatMoney(loan.repayment)} – edit the loan to update from the next
+                repayment
+              </span>
+            )}
+          </div>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Series</th>
+                  <th>From</th>
+                  <th>To</th>
+                  <th className="num">Amount</th>
+                  <th>Paid from</th>
+                </tr>
+              </thead>
+              <tbody>
+                {parts.map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      {p.name} <span className="muted small">· {FREQUENCY_LABELS[p.schedule.frequency].toLowerCase()}</span>
+                    </td>
+                    <td>{formatDate(p.schedule.startDate)}</td>
+                    <td>{p.schedule.endDate ? formatDate(p.schedule.endDate) : 'ongoing'}</td>
+                    <td className="num">{formatMoney(p.amount)}</td>
+                    <td>{account(p.accountId)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {upcoming.length > 0 && (
+            <div className="small">
+              Next: {upcoming.map((e) => `${formatDate(e.date).replace(/ \d{4}$/, '')} ${formatMoney(e.amount, { cents: false })}`).join(' · ')}
+            </div>
+          )}
+        </div>
+      )}
+      {loan.countRepayments && others.length > 0 && (
+        <div className="row small" style={{ marginTop: 10 }}>
+          <select className="input" style={{ width: 'auto', maxWidth: '100%' }} aria-label="Existing expense" value={linkId} onChange={(e) => setLinkId(e.target.value)}>
+            <option value="">Already have your own mortgage expense? Pick it…</option>
+            {others.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} · {formatMoney(r.amount)} {FREQUENCY_LABELS[r.schedule.frequency].toLowerCase()}
+              </option>
+            ))}
+          </select>
+          <button
+            className="btn btn-sm"
+            disabled={!linkId || b.saving}
+            onClick={async () => {
+              const name = others.find((r) => r.id === linkId)?.name
+              if (!confirm(`Use “${name}” for ${loan.name}'s repayments? Repayments counted twice in the same period are removed.`)) return
+              if (await b.saveLoan(loan, [linkId])) setLinkId('')
+            }}
+          >
+            Use for this loan
+          </button>
+        </div>
+      )}
+    </Card>
+  )
+}
 
 function LoanPanel({ loan }: { loan: Loan }) {
   const b = useBudget()
@@ -146,6 +246,8 @@ function LoanPanel({ loan }: { loan: Loan }) {
           </ul>
         </details>
       </Card>
+
+      <LoanRepaymentsCard loan={loan} onEdit={() => setEditing('loan')} />
 
       <Card
         title="Check against your statement"

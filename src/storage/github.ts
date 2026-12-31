@@ -13,6 +13,23 @@ export interface RemoteFile {
   sha: string
 }
 
+/** Latest commit on the data branch and its root tree. */
+export interface Head {
+  commit: string
+  tree: string
+}
+
+/** Git's blob id for a file's text (sha1 of "blob <bytes>\0<content>") – lets us know a file's sha without asking GitHub. */
+export async function gitBlobSha(text: string): Promise<string> {
+  const body = utf8Encode(text)
+  const header = utf8Encode(`blob ${body.length}\0`)
+  const all = new Uint8Array(header.length + body.length)
+  all.set(header)
+  all.set(body, header.length)
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', all))
+  return [...digest].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 export class GitHubError extends Error {
   readonly status: number
   constructor(status: number, message: string) {
@@ -131,6 +148,55 @@ export class GitHubClient {
     if (!res.ok) throw await toError(res)
     const json = (await res.json()) as Array<{ name: string; type: string }> | { type: string }
     return Array.isArray(json) ? json.filter((e) => e.type === 'file').map((e) => e.name) : []
+  }
+
+  /** Latest commit and tree of the branch (one request). */
+  async getHead(): Promise<Head> {
+    const res = await this.#request('GET', `${this.#repoUrl}/branches/${encodeURIComponent(this.config.branch)}`)
+    if (!res.ok) throw await toError(res)
+    const json = (await res.json()) as { commit: { sha: string; commit: { tree: { sha: string } } } }
+    return { commit: json.commit.sha, tree: json.commit.commit.tree.sha }
+  }
+
+  /** Every file in a tree (path → blob sha), recursively, in one request. */
+  async listTree(treeSha: string): Promise<Map<string, string>> {
+    const res = await this.#request('GET', `${this.#repoUrl}/git/trees/${treeSha}?recursive=1`)
+    if (!res.ok) throw await toError(res)
+    const json = (await res.json()) as { tree: Array<{ path: string; type: string; sha: string }>; truncated?: boolean }
+    if (json.truncated) throw new GitHubError(0, 'The data branch has too many files to list at once')
+    return new Map(json.tree.filter((e) => e.type === 'blob').map((e) => [e.path, e.sha]))
+  }
+
+  async getBlob(sha: string): Promise<string> {
+    const res = await this.#request('GET', `${this.#repoUrl}/git/blobs/${sha}`)
+    if (!res.ok) throw await toError(res)
+    const json = (await res.json()) as { content: string }
+    return utf8Decode(fromBase64(json.content.replace(/\n/g, '')))
+  }
+
+  /**
+   * Writes several files in ONE commit on top of `head` and moves the branch to it (fast-forward only), so either every file
+   * changes or none does. Throws ConflictError if the branch moved since `head` was read. Returns each file's new blob sha.
+   */
+  async commitFiles(head: Head, files: Array<{ path: string; text: string }>, message: string): Promise<Record<string, string>> {
+    const post = async (path: string, body: unknown) => {
+      const res = await this.#request('POST', `${this.#repoUrl}${path}`, body)
+      if (!res.ok) throw await toError(res)
+      return (await res.json()) as { sha: string }
+    }
+    const tree = await post('/git/trees', {
+      base_tree: head.tree,
+      tree: files.map((f) => ({ path: f.path, mode: '100644', type: 'blob', content: f.text })),
+    })
+    const commit = await post('/git/commits', { message, tree: tree.sha, parents: [head.commit] })
+    const res = await this.#request('PATCH', `${this.#repoUrl}/git/refs/heads/${encodeURIComponent(this.config.branch)}`, {
+      sha: commit.sha,
+      force: false,
+    })
+    if (res.status === 409 || res.status === 422) throw new ConflictError(res.status)
+    if (!res.ok) throw await toError(res)
+    const shas = await Promise.all(files.map((f) => gitBlobSha(f.text)))
+    return Object.fromEntries(files.map((f, i) => [f.path, shas[i]]))
   }
 
   /** Current blob sha of a file without downloading/decoding it, or null if missing. */

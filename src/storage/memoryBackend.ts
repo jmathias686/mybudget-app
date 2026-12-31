@@ -1,5 +1,5 @@
 import type { ZodType } from 'zod'
-import type { Backend } from './backend'
+import type { AnyOp, Backend, OpResults, UpdateOp } from './backend'
 
 /** In-memory backend for demo mode and tests. Nothing is persisted. */
 export class MemoryBackend implements Backend {
@@ -23,5 +23,19 @@ export class MemoryBackend implements Backend {
     const next = schema.parse(mutate(await this.read(path, schema)))
     this.#docs.set(path, structuredClone(next))
     return next
+  }
+
+  async updateMany<const Ops extends readonly AnyOp[]>(ops: Ops): Promise<OpResults<Ops>> {
+    // Validate everything first so a failing op leaves nothing half-applied.
+    const staged = new Map<string, unknown>()
+    const results: unknown[] = []
+    for (const o of ops as unknown as readonly UpdateOp<unknown>[]) {
+      const current = staged.has(o.path) ? staged.get(o.path) : await this.read(o.path, o.schema)
+      const next = o.schema.parse(o.mutate(current === null || current === undefined ? null : structuredClone(current)))
+      staged.set(o.path, next)
+      results.push(next)
+    }
+    for (const [path, doc] of staged) this.#docs.set(path, structuredClone(doc))
+    return results as OpResults<Ops>
   }
 }

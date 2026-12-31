@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import { decryptJson, encryptJson, envelopeSchema, fileAad, importAesKey, openBytes, sealBytes, sealedSchema } from './aead'
 import { randomBytes, sha256Base64, type Bytes } from './encoding'
+import { object } from '../domain/schema'
 import { DEFAULT_KDF_COST, deriveKek, kdfParamsSchema, newKdfParams, type KdfCost } from './kdf'
 
-export const keySlotSchema = z.object({
+export const keySlotSchema = object({
   id: z.string(),
   lookup: z.string(),
   kdf: kdfParamsSchema,
@@ -14,7 +15,7 @@ export const keySlotSchema = z.object({
 })
 export type KeySlot = z.infer<typeof keySlotSchema>
 
-export const keyringSchema = z.object({
+export const keyringSchema = object({
   v: z.literal(1),
   householdId: z.string(),
   dekId: z.string(),
@@ -23,7 +24,7 @@ export const keyringSchema = z.object({
 })
 export type Keyring = z.infer<typeof keyringSchema>
 
-export const secretsSchema = z.object({
+export const secretsSchema = object({
   githubToken: z.string().min(1),
   tokenExpiresOn: z.string().optional(),
 })

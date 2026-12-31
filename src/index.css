@@ -1153,3 +1153,17 @@ table.table {
   padding: 0;
   margin: 0;
 }
+.fix-preview {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fix-dates {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 140px;
+  overflow-y: auto;
+}

@@ -2,6 +2,12 @@ import { z } from 'zod'
 
 export const SCHEMA_VERSION = 1 as const
 
+/**
+ * Objects keep fields they don't know (added by a newer app version), so an older cached copy of the app can't drop them when
+ * it saves. Typed as ordinary objects so `Omit`, spreads and excess-property checks keep working.
+ */
+export const object = z.looseObject as unknown as typeof z.object
+
 export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD')
 export const yearMonth = z.string().regex(/^\d{4}-\d{2}$/, 'Expected YYYY-MM')
 export const cents = z.number().int()
@@ -19,34 +25,34 @@ export const FREQUENCIES = [
 ] as const
 export const frequencySchema = z.enum(FREQUENCIES)
 
-export const scheduleSchema = z.object({
+export const scheduleSchema = object({
   frequency: frequencySchema,
   startDate: isoDate,
   endDate: isoDate.optional(),
 })
 
 export const splitRuleSchema = z.discriminatedUnion('method', [
-  z.object({ method: z.literal('household-default') }),
-  z.object({ method: z.literal('equal') }),
-  z.object({ method: z.literal('weights'), weights: z.record(z.string(), z.number().nonnegative()) }),
-  z.object({ method: z.literal('fixed'), amounts: z.record(z.string(), cents) }),
-  z.object({ method: z.literal('income-ratio') }),
+  object({ method: z.literal('household-default') }),
+  object({ method: z.literal('equal') }),
+  object({ method: z.literal('weights'), weights: z.record(z.string(), z.number().nonnegative()) }),
+  object({ method: z.literal('fixed'), amounts: z.record(z.string(), cents) }),
+  object({ method: z.literal('income-ratio') }),
 ])
 
 export const ownershipSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('personal'), personId: id }),
-  z.object({ type: z.literal('joint'), split: splitRuleSchema }),
+  object({ type: z.literal('personal'), personId: id }),
+  object({ type: z.literal('joint'), split: splitRuleSchema }),
 ])
 
 const accountOwnershipSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('personal'), personId: id }),
-  z.object({ type: z.literal('joint') }),
+  object({ type: z.literal('personal'), personId: id }),
+  object({ type: z.literal('joint') }),
 ])
 
 const overridesSchema = z.record(z.string(), cents)
 
 /** Per-occurrence change to a series, keyed by the occurrence's original scheduled date (Outlook-style). */
-export const occurrenceExceptionSchema = z.object({
+export const occurrenceExceptionSchema = object({
   skip: z.boolean().optional(),
   amount: cents.nonnegative().optional(),
   date: isoDate.optional(),
@@ -67,7 +73,7 @@ const audit = {
 
 // ---------- Household ----------
 
-export const personSchema = z.object({
+export const personSchema = object({
   id,
   name: z.string().min(1),
   colour: z.string(),
@@ -75,7 +81,7 @@ export const personSchema = z.object({
 })
 
 export const ACCOUNT_KINDS = ['everyday', 'savings', 'credit', 'offset', 'investment', 'managed-fund', 'shares', 'cash'] as const
-export const accountSchema = z.object({
+export const accountSchema = object({
   id,
   name: z.string().min(1),
   institution: z.string().optional(),
@@ -87,7 +93,7 @@ export const accountSchema = z.object({
   archived: z.boolean().default(false),
 })
 
-export const categorySchema = z.object({
+export const categorySchema = object({
   id,
   name: z.string().min(1),
   group: z.string().min(1),
@@ -99,7 +105,7 @@ export const categorySchema = z.object({
 })
 
 export const BUCKET_KINDS = ['savings', 'investment', 'spending'] as const
-export const bucketSchema = z.object({
+export const bucketSchema = object({
   id,
   name: z.string().min(1),
   kind: z.enum(BUCKET_KINDS),
@@ -114,7 +120,7 @@ export const bucketSchema = z.object({
 })
 
 export const LOAN_FREQUENCIES = ['weekly', 'fortnightly', 'monthly'] as const
-export const loanSchema = z.object({
+export const loanSchema = object({
   id,
   name: z.string().min(1),
   lender: z.string().optional(),
@@ -148,7 +154,7 @@ export const loanSchema = z.object({
   archived: z.boolean().default(false),
 })
 
-export const settingsSchema = z.object({
+export const settingsSchema = object({
   name: z.string().min(1),
   currency: z.string().default('AUD'),
   locale: z.string().default('en-AU'),
@@ -160,7 +166,7 @@ export const settingsSchema = z.object({
   trackSplits: z.boolean().default(true),
 })
 
-export const householdDocSchema = z.object({
+export const householdDocSchema = object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   settings: settingsSchema,
   people: z.array(personSchema),
@@ -172,7 +178,7 @@ export const householdDocSchema = z.object({
 
 // ---------- Plan (per financial year) ----------
 
-export const incomeSourceSchema = z.object({
+export const incomeSourceSchema = object({
   id,
   personId: id,
   name: z.string().min(1),
@@ -196,7 +202,7 @@ export const incomeSourceSchema = z.object({
   ...audit,
 })
 
-export const recurringItemSchema = z.object({
+export const recurringItemSchema = object({
   id,
   name: z.string().min(1),
   categoryId: id,
@@ -212,10 +218,12 @@ export const recurringItemSchema = z.object({
   /** Amount is an estimate (e.g. electricity) – actuals are confirmed per occurrence. */
   estimate: z.boolean().optional(),
   copiedFrom: z.string().optional(),
+  /** These are the repayments of this loan (household `loans[].id`). */
+  loanId: z.string().optional(),
   ...audit,
 })
 
-export const allocationSchema = z.object({
+export const allocationSchema = object({
   id,
   bucketId: id,
   /** Account the money is transferred from (destination = the goal's account). */
@@ -234,7 +242,7 @@ export const allocationSchema = z.object({
 })
 
 /** Scheduled transfer between two accounts (not income or spending – just moving money). */
-export const transferSeriesSchema = z.object({
+export const transferSeriesSchema = object({
   id,
   name: z.string().min(1),
   amount: cents.nonnegative(),
@@ -251,7 +259,7 @@ export const transferSeriesSchema = z.object({
   ...audit,
 })
 
-export const planDocSchema = z.object({
+export const planDocSchema = object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   fy: z.number().int(),
   incomes: z.array(incomeSourceSchema),
@@ -265,7 +273,7 @@ export const planDocSchema = z.object({
 // ---------- Ledger (per calendar month) ----------
 
 export const TRANSACTION_TYPES = ['expense', 'income', 'savings', 'transfer'] as const
-export const transactionSchema = z.object({
+export const transactionSchema = object({
   id,
   date: isoDate,
   type: z.enum(TRANSACTION_TYPES),
@@ -284,7 +292,7 @@ export const transactionSchema = z.object({
   ...audit,
 })
 
-export const settlementSchema = z.object({
+export const settlementSchema = object({
   id,
   date: isoDate,
   from: id,
@@ -294,7 +302,7 @@ export const settlementSchema = z.object({
   ...audit,
 })
 
-export const ledgerDocSchema = z.object({
+export const ledgerDocSchema = object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   month: yearMonth,
   transactions: z.array(transactionSchema),
@@ -330,12 +338,12 @@ export type Audit = Pick<Transaction, 'createdAt' | 'createdBy' | 'updatedAt' | 
 
 /** Logical document paths on the data branch (without the `.enc.json` suffix). */
 /** Month-end balances, recorded automatically once a month for net worth over time. */
-export const snapshotSchema = z.object({
+export const snapshotSchema = object({
   recordedAt: z.string(),
   accounts: z.record(z.string(), cents),
   loans: z.record(z.string(), cents),
 })
-export const snapshotsDocSchema = z.object({
+export const snapshotsDocSchema = object({
   schemaVersion: z.literal(SCHEMA_VERSION),
   months: z.record(z.string(), snapshotSchema),
 })

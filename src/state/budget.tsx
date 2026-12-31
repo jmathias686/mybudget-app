@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { addDays, fyMonths, fyOf, fyRange, monthOf, todayISO } from '../domain/dates'
-import { desiredSeries, loanSeries, repairRepayments, repaymentAnchor, repaymentGaps, type RepaymentGap } from '../domain/loans'
-import { repaymentDates } from '../domain/mortgage'
+import { fyMonths, fyOf, fyRange, monthOf, todayISO } from '../domain/dates'
+import { normaliseRepayments, repaymentCandidates, repaymentIssues, type RepaymentIssue } from '../domain/loans'
 import { shouldRecord, takeSnapshot, withSnapshot } from '../domain/networth'
 import { createPlan } from '../domain/defaults'
 import { accountVisible, cleanFilters, filterPlan, goalVisible, isFiltering, matchesTransaction, type Filters } from '../domain/filters'
@@ -14,7 +13,6 @@ import {
   endSeriesOn,
   linkKey,
   ongoingSeries,
-  rootId,
   scheduledEntries,
   setOccurrenceException,
   splitSeriesAt,
@@ -39,7 +37,6 @@ import {
   snapshotsDocSchema,
   type SnapshotsDoc,
   type OccurrenceException,
-  type RecurringItem,
   type Person,
   type PlanDoc,
   type Settlement,
@@ -47,6 +44,7 @@ import {
   type YearMonth,
 } from '../domain/schema'
 import { freezeOwnership, type Scope, type SplitContext } from '../domain/splits'
+import { op } from '../storage/backend'
 import { loadPrefs, savePrefs } from './prefs'
 import { useSession, useUnlocked } from './session'
 
@@ -111,12 +109,17 @@ interface BudgetApi {
   carryOverPrevious(): Promise<boolean>
   /** Moves every transaction & series from `fromIds` to `toId`, then archives the old categories. */
   mergeCategories(fromIds: string[], toId: string): Promise<boolean>
-  /** Saves a loan and keeps its repayments in the current FY plan as a regular expense. */
-  saveLoan(loan: Loan): Promise<boolean>
-  /** Loans whose repayments aren't fully counted in the selected FY plan. */
-  repaymentGaps: RepaymentGap[]
-  /** Counts a loan's repayments from `from` in the selected FY (fills gaps, fixes the category). */
+  /**
+   * Saves a loan and keeps its repayments in the current FY plan as linked regular expenses (one atomic save).
+   * `adoptIds`: existing expenses to use as this loan's repayments.
+   */
+  saveLoan(loan: Loan, adoptIds?: string[]): Promise<boolean>
+  /** Loans whose counted repayments in the selected FY need fixing (double-ups, gaps, dates, category) – with a preview. */
+  repaymentIssues: RepaymentIssue[]
+  /** Normalises a loan's repayments in the selected FY counting from `from` (merges left-over series, removes double-ups). */
   repairLoanRepayments(loanId: string, from: string): Promise<boolean>
+  /** First and last day of the selected financial year. */
+  range: { start: string; end: string }
   updateHousehold(mutate: (h: HouseholdDoc) => HouseholdDoc): Promise<boolean>
   /** Monthly limits per category for the selected FY. */
   saveCategoryBudgets(budgets: Record<string, number>): Promise<boolean>
@@ -169,6 +172,8 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
     ;(async () => {
       try {
         setLoadError(null)
+        // One listing request; only files changed since this device last loaded them are downloaded.
+        await backend.sync?.()
         const household = await backend.read(docPath.household, householdDocSchema)
         if (!household) throw new Error('Household data not found on the data branch')
         const year = fy ?? fyOf(today, household.settings.fyStartMonth)
@@ -381,97 +386,68 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
           setData((d) => (d ? { ...d, household: next } : d))
         }),
 
-      saveLoan: (input) =>
+      saveLoan: (input, adoptIds = []) =>
         run(async () => {
-          // Make sure there's a category for repayments.
-          const hh = await backend.update(docPath.household, householdDocSchema, (cur) => {
-            if (!cur) throw new Error('Household data not found')
-            const categories = cur.categories.some((c) => c.id === MORTGAGE_CATEGORY.id) ? cur.categories : [...cur.categories, MORTGAGE_CATEGORY]
-            return { ...cur, categories }
-          })
-          let loan: Loan = { ...input, categoryId: input.categoryId ?? MORTGAGE_CATEGORY.id }
-
-          if (loan.countRepayments && !loan.archived) {
-            const currentFy = fyOf(today, fyStartMonth)
-            const fyStart = fyRange(currentFy, fyStartMonth).start
-            const from = loan.countRepaymentsFrom && loan.countRepaymentsFrom > fyStart ? loan.countRepaymentsFrom : fyStart
-            const t = touch()
-            const desired = desiredSeries(loan)
-            let seriesId = loan.repaymentSeriesId
-            await updatePlan(currentFy, (p) => {
-              const members = loanSeries(loan, data.plans, p)
-              let next = p
-              if (members.length > 0) {
-                const latest = members[members.length - 1]
-                const ids = new Set(members.map((m) => m.id))
-                const changed = latest.amount !== loan.repayment || latest.schedule.frequency !== loan.repaymentFrequency
-                // Name, category, owner, payer and account apply to every part; amount/frequency changes apply from the next repayment.
-                next = {
-                  ...next,
-                  recurring: next.recurring.map((r) =>
-                    ids.has(r.id) ? { ...r, ...desired, amount: r.amount, schedule: r.schedule, updatedAt: t.now, updatedBy: t.actor } : r,
-                  ),
-                }
-                if (changed) {
-                  const anchor = repaymentAnchor(loan, members)
-                  const [nextDate] = repaymentDates(anchor, loan.repaymentFrequency, today, addDays(today, 40))
-                  const id = newId()
-                  const startsAfter = nextDate > latest.schedule.startDate
-                  next = {
-                    ...next,
-                    recurring: [
-                      ...next.recurring
-                        .filter((r) => startsAfter || r.id !== latest.id)
-                        .map((r) => (r.id === latest.id ? { ...r, schedule: { ...r.schedule, endDate: addDays(nextDate, -1) } } : r)),
-                      {
-                        ...desired,
-                        id,
-                        copiedFrom: rootId(latest),
-                        schedule: { frequency: loan.repaymentFrequency, startDate: nextDate },
-                        createdAt: t.now,
-                        createdBy: t.actor,
-                        updatedAt: t.now,
-                        updatedBy: t.actor,
-                      } as RecurringItem,
-                    ],
-                  }
-                  if (!startsAfter && latest.id === seriesId) seriesId = id
-                }
-              }
-              // Count every repayment from the FY start (or the loan's count-from date), filling any gap.
-              const repaired = repairRepayments(next, data.plans, { ...loan, repaymentSeriesId: seriesId }, from, newId, t)
-              seriesId = repaired.seriesId
-              return repaired.plan
-            })
-            loan = { ...loan, repaymentSeriesId: seriesId }
-          }
-          const next = await backend.update(docPath.household, householdDocSchema, (cur) => ({ ...(cur ?? hh), loans: upsertById((cur ?? hh).loans, loan) }))
-          setData((d) => (d ? { ...d, household: next } : d))
-        }),
-
-      repaymentGaps: repaymentGaps(household, data.plans, plan, today),
-      repairLoanRepayments: (loanId, from) =>
-        run(async () => {
-          const hh = await backend.update(docPath.household, householdDocSchema, (cur) => {
-            if (!cur) throw new Error('Household data not found')
-            const categories = cur.categories.some((c) => c.id === MORTGAGE_CATEGORY.id) ? cur.categories : [...cur.categories, MORTGAGE_CATEGORY]
-            return { ...cur, categories }
-          })
-          const original = hh.loans.find((l) => l.id === loanId)
-          if (!original) throw new Error('Loan not found')
-          const loan = { ...original, categoryId: original.categoryId ?? MORTGAGE_CATEGORY.id, countRepaymentsFrom: from }
+          const loan: Loan = { ...input, categoryId: input.categoryId ?? MORTGAGE_CATEGORY.id }
+          const withCategory = (h: HouseholdDoc) =>
+            h.categories.some((c) => c.id === MORTGAGE_CATEGORY.id) ? h.categories : [...h.categories, MORTGAGE_CATEGORY]
+          const currentFy = fyOf(today, fyStartMonth)
+          const fy = fyRange(currentFy, fyStartMonth)
+          const from = loan.countRepaymentsFrom && loan.countRepaymentsFrom > fy.start ? loan.countRepaymentsFrom : fy.start
+          const t = touch()
           let seriesId = loan.repaymentSeriesId
-          await updatePlan(data.fy, (p) => {
-            const r = repairRepayments(p, data.plans, loan, from > range.start ? from : range.start, newId, touch())
-            seriesId = r.seriesId
-            return r.plan
+          const planOp = op(docPath.plan(currentFy), planDocSchema, (cur) => {
+            const p = cur ?? createPlan(currentFy)
+            const plans = { ...data.plans, [currentFy]: p }
+            const hh = { ...household, loans: upsertById(household.loans, loan) }
+            const adopt = [...repaymentCandidates(loan, hh, plans, p), ...p.recurring.filter((r) => adoptIds.includes(r.id))]
+            const res = normaliseRepayments({ plan: p, plans, loan, range: fy, from, today, adopt, applyLoanDetails: true, newId, t })
+            seriesId = res.seriesId ?? seriesId
+            return res.plan
           })
-          const next = await backend.update(docPath.household, householdDocSchema, (cur) => ({
-            ...(cur ?? hh),
-            loans: upsertById((cur ?? hh).loans, { ...loan, repaymentSeriesId: seriesId }),
-          }))
-          setData((d) => (d ? { ...d, household: next } : d))
+          const householdOp = op(docPath.household, householdDocSchema, (cur) => {
+            if (!cur) throw new Error('Household data not found')
+            return { ...cur, categories: withCategory(cur), loans: upsertById(cur.loans, { ...loan, repaymentSeriesId: seriesId }) }
+          })
+          if (loan.countRepayments && !loan.archived) {
+            const [p, hh] = await backend.updateMany([planOp, householdOp], `Update loan ${loan.id}`)
+            setData((d) => (d ? { ...d, household: hh, plans: { ...d.plans, [currentFy]: p } } : d))
+          } else {
+            const [hh] = await backend.updateMany([householdOp])
+            setData((d) => (d ? { ...d, household: hh } : d))
+          }
         }),
+
+      repaymentIssues: repaymentIssues(household, data.plans, plan, range, today),
+      repairLoanRepayments: (loanId, chosenFrom) =>
+        run(async () => {
+          const original = household.loans.find((l) => l.id === loanId)
+          if (!original) throw new Error('Loan not found')
+          const loan: Loan = { ...original, categoryId: original.categoryId ?? MORTGAGE_CATEGORY.id, countRepaymentsFrom: chosenFrom }
+          const from = chosenFrom > range.start ? chosenFrom : range.start
+          let seriesId = loan.repaymentSeriesId
+          const t = touch()
+          const [p, hh] = await backend.updateMany(
+            [
+              op(docPath.plan(data.fy), planDocSchema, (cur) => {
+                const current = cur ?? createPlan(data.fy)
+                const plans = { ...data.plans, [data.fy]: current }
+                const adopt = repaymentCandidates(loan, household, plans, current)
+                const res = normaliseRepayments({ plan: current, plans, loan, range, from, today, adopt, newId, t })
+                seriesId = res.seriesId ?? seriesId
+                return res.plan
+              }),
+              op(docPath.household, householdDocSchema, (cur) => {
+                if (!cur) throw new Error('Household data not found')
+                const categories = cur.categories.some((c) => c.id === MORTGAGE_CATEGORY.id) ? cur.categories : [...cur.categories, MORTGAGE_CATEGORY]
+                return { ...cur, categories, loans: upsertById(cur.loans, { ...loan, repaymentSeriesId: seriesId }) }
+              }),
+            ],
+            `Fix repayments for loan ${loanId}`,
+          )
+          setData((d) => (d ? { ...d, household: hh, plans: { ...d.plans, [data.fy]: p } } : d))
+        }),
+      range,
 
       updateHousehold: (mutate) =>
         run(async () => {

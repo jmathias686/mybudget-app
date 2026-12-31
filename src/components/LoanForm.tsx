@@ -1,12 +1,15 @@
 import { useState } from 'react'
-import { fyOf, fyRange, todayISO } from '../domain/dates'
+import { formatDate, fyOf, fyRange, todayISO } from '../domain/dates'
+import { loanSeries, MORTGAGE_CATEGORY_ID, normaliseRepayments, possibleRepaymentSeries, repaymentCandidates, repaymentChange } from '../domain/loans'
 import { formatMoney, parseMoney } from '../domain/money'
+import { FREQUENCY_LABELS } from '../domain/recurrence'
 import { PERIODS_PER_YEAR, periodsBetween, requiredRepayment } from '../domain/mortgage'
 import { newId, upsertById } from '../domain/records'
 import { JOINT_PAYER, LOAN_FREQUENCIES, type Loan, type LoanFrequency } from '../domain/schema'
 import { useBudget } from '../state/budget'
 import { AccountForm } from './AccountForm'
 import { accountLabel } from './accountMeta'
+import { fixLines } from './loanView'
 import { ChoiceGroup, MoneyInput, PayerPicker } from './inputs'
 import { Alert, Field, Modal } from './ui'
 
@@ -16,6 +19,11 @@ const toInput = (c?: number) => (c === undefined ? '' : (c / 100).toFixed(2))
 export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () => void }) {
   const b = useBudget()
   const { household } = b
+  const fyStartMonth = household.settings.fyStartMonth
+  const currentFy = fyOf(b.today, fyStartMonth)
+  const fyDates = fyRange(currentFy, fyStartMonth)
+  const fyPlan = b.plans[currentFy]
+  const linked = existing && fyPlan ? loanSeries(existing, b.plans, fyPlan) : []
   const [name, setName] = useState(existing?.name ?? 'Home loan')
   const [lender, setLender] = useState(existing?.lender ?? '')
   const [owner, setOwner] = useState(existing ? (existing.ownership.type === 'joint' ? 'joint' : existing.ownership.personId) : 'joint')
@@ -29,9 +37,10 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
   const [propertyValue, setPropertyValue] = useState(toInput(existing?.propertyValue))
   const [offsetIds, setOffsetIds] = useState<string[]>(existing?.offsetAccountIds ?? [])
   const [countRepayments, setCountRepayments] = useState(existing?.countRepayments ?? true)
-  const fyStart = fyRange(fyOf(b.today, household.settings.fyStartMonth), household.settings.fyStartMonth).start
-  const [countFrom, setCountFrom] = useState(existing?.countRepaymentsFrom ?? fyStart)
-  const [repaymentDate, setRepaymentDate] = useState(existing?.repaymentStartDate ?? todayISO())
+  const [countFrom, setCountFrom] = useState(existing?.countRepaymentsFrom ?? fyDates.start)
+  // Older loans have no repayment date: use the linked series' dates rather than today (which would shift every repayment).
+  const [repaymentDate, setRepaymentDate] = useState(existing?.repaymentStartDate ?? linked.at(-1)?.schedule.startDate ?? todayISO())
+  const [adoptId, setAdoptId] = useState('')
   const [chargeDay, setChargeDay] = useState(existing?.interestChargeDay ? String(existing.interestChargeDay) : '')
   const [accountId, setAccountId] = useState(existing?.accountId ?? '')
   const [paidBy, setPaidBy] = useState(existing?.paidBy ?? JOINT_PAYER)
@@ -50,19 +59,19 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
     return requiredRepayment(bal, r, periodsBetween(asOf, termEnd, ppy), ppy)
   })()
 
-  const save = async () => {
+  const build = (): { loan: Loan } | { error: string } => {
     const bal = parseMoney(balance)
     const rep = parseMoney(repayment || '0')
     const r = Number(rate)
-    if (!name.trim()) return setError('Give the loan a name')
-    if (bal === null || bal <= 0) return setError('Enter the current loan balance')
-    if (!Number.isFinite(r) || r < 0 || r > 30) return setError('Enter the interest rate as a percentage, e.g. 6.09')
-    if (rep === null || (type === 'principal-and-interest' && rep <= 0)) return setError('Enter the repayment amount')
+    if (!name.trim()) return { error: 'Give the loan a name' }
+    if (bal === null || bal <= 0) return { error: 'Enter the current loan balance' }
+    if (!rate.trim() || !Number.isFinite(r) || r < 0 || r > 30) return { error: 'Enter the interest rate as a percentage, e.g. 6.09' }
+    if (rep === null || (type === 'principal-and-interest' && rep <= 0)) return { error: 'Enter the repayment amount' }
     const pv = propertyValue.trim() ? parseMoney(propertyValue) : undefined
-    if (pv === null) return setError('Enter a valid property value')
+    if (pv === null) return { error: 'Enter a valid property value' }
 
     const day = chargeDay.trim() ? Number(chargeDay) : undefined
-    if (day !== undefined && !(Number.isInteger(day) && day >= 1 && day <= 31)) return setError('Interest charge day must be 1–31')
+    if (day !== undefined && !(Number.isInteger(day) && day >= 1 && day <= 31)) return { error: 'Interest charge day must be 1–31' }
     const loan: Loan = {
       ...existing,
       id: existing?.id ?? newId(),
@@ -86,8 +95,31 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
       countRepaymentsFrom: countFrom || undefined,
       archived: existing?.archived ?? false,
     }
-    if (await b.saveLoan(loan)) onClose()
+    return { loan }
   }
+
+  const save = async () => {
+    const built = build()
+    if ('error' in built) return setError(built.error)
+    if (await b.saveLoan(built.loan, adoptId ? [adoptId] : [])) onClose()
+  }
+
+  // What saving will do to the counted repayments this financial year.
+  const others =
+    fyPlan && existing ? possibleRepaymentSeries(existing, household, b.plans, fyPlan) : fyPlan ? possibleRepaymentSeries({ id: '', name, categoryId: MORTGAGE_CATEGORY_ID } as Loan, household, b.plans, fyPlan) : []
+  const preview = (() => {
+    const built = build()
+    if (!countRepayments || 'error' in built || !fyPlan) return null
+    const loan = { ...built.loan, categoryId: built.loan.categoryId ?? MORTGAGE_CATEGORY_ID }
+    const from = loan.countRepaymentsFrom && loan.countRepaymentsFrom > fyDates.start ? loan.countRepaymentsFrom : fyDates.start
+    const hh = { ...household, loans: upsertById(household.loans, loan) }
+    const adopt = [...repaymentCandidates(loan, hh, b.plans, fyPlan), ...fyPlan.recurring.filter((r) => r.id === adoptId)]
+    const res = normaliseRepayments({ plan: fyPlan, plans: b.plans, loan, range: fyDates, from, today: b.today, adopt, applyLoanDetails: true, newId: () => 'preview', t: { actor: '', now: '' } })
+    const change = repaymentChange(res.before, res.after)
+    if (linked.length === 0 && res.merged.length === 0)
+      return change.added.length ? [`Counts ${change.added.length} repayments from ${formatDate(change.added[0].date)} as expenses`] : []
+    return fixLines({ loan, from, change, merged: res.merged, wrongCategory: [...linked, ...res.merged].some((r) => r.categoryId !== loan.categoryId) })
+  })()
 
   if (newAccount)
     return (
@@ -228,9 +260,38 @@ export function LoanForm({ existing, onClose }: { existing?: Loan; onClose: () =
         expense (keeps a “{name || 'Loan'} repayment” regular expense in the plan in sync)
       </label>
       {countRepayments && (
-        <Field label="Count repayments as expenses from" hint="Start of the financial year, or the settlement date if the loan started later">
-          <input className="input" type="date" value={countFrom} onChange={(e) => setCountFrom(e.target.value)} />
-        </Field>
+        <>
+          <Field label="Count repayments as expenses from" hint="Start of the financial year, or the settlement date if the loan started later">
+            <input className="input" type="date" value={countFrom} onChange={(e) => setCountFrom(e.target.value)} />
+          </Field>
+          <Field
+            label="Repayments are counted as"
+            hint={linked.length ? `Currently “${linked[0].name}”${linked.length > 1 ? ` (${linked.length} parts)` : ''}` : 'A new regular expense is created'}
+          >
+            <select className="input" value={adoptId} onChange={(e) => setAdoptId(e.target.value)} aria-label="Use an existing expense">
+              <option value="">{linked.length ? 'Keep the current repayments' : 'Create a new regular expense'}</option>
+              {others.length > 0 && (
+                <optgroup label="Or use an existing expense (so it isn’t counted twice)">
+                  {others.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} · {formatMoney(r.amount)} {FREQUENCY_LABELS[r.schedule.frequency].toLowerCase()}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </Field>
+          {preview && preview.length > 0 && (
+            <Alert kind="info">
+              <strong>When you save</strong>
+              <ul className="fix-preview">
+                {preview.map((l) => (
+                  <li key={l}>{l}</li>
+                ))}
+              </ul>
+            </Alert>
+          )}
+        </>
       )}
       {(error || b.error) && <Alert>{error ?? b.error}</Alert>}
     </Modal>

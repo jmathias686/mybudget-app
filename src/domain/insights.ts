@@ -12,7 +12,7 @@ import {
   type SeriesItem,
   type SeriesKind,
 } from './scheduled'
-import type { Bucket, Cents, HouseholdDoc, ISODate, PlanDoc, Transaction, YearMonth } from './schema'
+import type { Bucket, Cents, HouseholdDoc, ISODate, PlanDoc, RecurringItem, Transaction, YearMonth } from './schema'
 import type { Scope, SplitContext } from './splits'
 
 // ---------- Series summaries (Recurring tab) ----------
@@ -97,7 +97,9 @@ export function summariseSeries(
         history,
         previousAmount,
         needsConfirm,
-        loanId: household.loans.find((l) => l.repaymentSeriesId && (l.repaymentSeriesId === item.id || l.repaymentSeriesId === root))?.id,
+        loanId:
+          (kind === 'recurring' ? (item as RecurringItem).loanId : undefined) ??
+          household.loans.find((l) => l.repaymentSeriesId && (l.repaymentSeriesId === item.id || l.repaymentSeriesId === root))?.id,
       })
     }
   }

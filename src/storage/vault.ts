@@ -3,8 +3,12 @@ import { fyOf, todayISO } from '../domain/dates'
 import { createHousehold, createPlan } from '../domain/defaults'
 import { newId } from '../domain/records'
 import { docPath, householdDocSchema, planDocSchema } from '../domain/schema'
+import { IdbCipherCache } from './cipherCache'
 import { EncryptedBackend } from './encryptedBackend'
 import { ConflictError, GitHubClient, type RepoConfig } from './github'
+
+/** Device-wide copy of the encrypted data files (ciphertext only) so reloads download just what changed. */
+const fileCache = new IdbCipherCache()
 
 export const KEYRING_PATH = 'keyring.json'
 
@@ -47,7 +51,7 @@ export async function login(config: RepoConfig, username: string, password: stri
   return {
     dek,
     gh,
-    backend: new EncryptedBackend(gh, dek, found.keyring.householdId, found.keyring.dekId),
+    backend: new EncryptedBackend(gh, dek, found.keyring.householdId, found.keyring.dekId, fileCache),
     keyring: found.keyring,
     keyringSha: found.sha,
     slotId: slot.id,
@@ -76,7 +80,7 @@ export async function resume(
   return {
     dek: saved.dek,
     gh,
-    backend: new EncryptedBackend(gh, saved.dek, found.keyring.householdId, found.keyring.dekId),
+    backend: new EncryptedBackend(gh, saved.dek, found.keyring.householdId, found.keyring.dekId, fileCache),
     keyring: found.keyring,
     keyringSha: found.sha,
     slotId: slot.id,
@@ -141,7 +145,7 @@ export async function setupHousehold(config: RepoConfig, input: SetupInput): Pro
   const household = createHousehold(input.householdName.trim(), people)
   const fy = fyOf(todayISO(), household.settings.fyStartMonth)
 
-  const backend = new EncryptedBackend(gh, dek, keyring.householdId, keyring.dekId)
+  const backend = new EncryptedBackend(gh, dek, keyring.householdId, keyring.dekId, fileCache)
   await backend.overwrite(docPath.household, householdDocSchema, household)
   await backend.overwrite(docPath.plan(fy), planDocSchema, createPlan(fy))
   // Written last: its presence marks setup as complete.
