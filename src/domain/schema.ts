@@ -58,6 +58,10 @@ export const occurrenceExceptionSchema = object({
   date: isoDate.optional(),
   paidBy: z.string().optional(),
   note: z.string().optional(),
+  /** This occurrence only: a different category, account (transfers: from-account) or owner. */
+  categoryId: z.string().optional(),
+  accountId: z.string().optional(),
+  ownership: ownershipSchema.optional(),
 })
 const exceptionsSchema = z.record(z.string(), occurrenceExceptionSchema)
 

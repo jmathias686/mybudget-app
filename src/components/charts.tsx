@@ -31,7 +31,22 @@ const tooltipStyle = {
   formatter: (value: unknown) => (value === null || value === undefined ? '–' : formatMoney(Number(value))),
 }
 
-/** Planned (lines) vs actual (bars) income and spending per FY month. Future months show plan only. */
+/** A plan value drawn as a tick across its bar slot (and a faint bar for months not happened yet). */
+function planMarker(colour: string, actualKey: string) {
+  return function PlanMarker(props: { x?: number; y?: number; width?: number; height?: number; payload?: Record<string, unknown> }) {
+    const { x = 0, y = 0, width = 0, height = 0, payload } = props
+    if (!width || !Number.isFinite(y)) return <g />
+    const future = payload?.[actualKey] === null
+    return (
+      <g>
+        {future && <rect x={x} y={y} width={width} height={Math.max(0, height)} fill={colour} opacity={0.18} rx={4} />}
+        <line x1={x - 3} x2={x + width + 3} y1={y} y2={y} stroke={colour} strokeWidth={3} strokeLinecap="round" />
+      </g>
+    )
+  }
+}
+
+/** Actual (bars) vs plan (tick on the same bar) income and spending per FY month. Future months show the plan only. */
 export function ProjectedVsActualChart({ rows, currentMonth }: { rows: FyMonthRow[]; currentMonth: YearMonth }) {
   const data = rows.map((r) => {
     const past = r.month <= currentMonth
@@ -49,13 +64,15 @@ export function ProjectedVsActualChart({ rows, currentMonth }: { rows: FyMonthRo
         <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
           <XAxis dataKey="label" tick={axis} />
+          {/* Same categories as the visible axis, so each plan tick sits exactly on its bar. */}
+          <XAxis xAxisId="plan" dataKey="label" hide />
           <YAxis tickFormatter={formatMoneyShort} tick={axis} width={56} />
           <Tooltip {...tooltipStyle} />
           <Legend wrapperStyle={{ fontSize: 12 }} />
           <Bar dataKey="Actual income" fill={C.income} radius={[4, 4, 0, 0]} />
           <Bar dataKey="Actual spend" fill={C.spend} radius={[4, 4, 0, 0]} />
-          <Line type="monotone" dataKey="Planned income" stroke={C.income} strokeDasharray="6 4" dot={false} strokeWidth={2} />
-          <Line type="monotone" dataKey="Planned spend" stroke={C.spend} strokeDasharray="6 4" dot={false} strokeWidth={2} />
+          <Bar xAxisId="plan" dataKey="Planned income" fill={C.income} legendType="plainline" shape={planMarker(C.income, 'Actual income')} isAnimationActive={false} />
+          <Bar xAxisId="plan" dataKey="Planned spend" fill={C.spend} legendType="plainline" shape={planMarker(C.spend, 'Actual spend')} isAnimationActive={false} />
         </ComposedChart>
       </ResponsiveContainer>
     </div>

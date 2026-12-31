@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { formatDate } from '../domain/dates'
 import { formatMoney, parseMoney } from '../domain/money'
 import { FREQUENCY_LABELS } from '../domain/recurrence'
-import { defaultPayer, SERIES_LABEL, seriesAmount, seriesName, type ScheduledEntry, type SeriesItem } from '../domain/scheduled'
-import type { Allocation, IncomeSource, OccurrenceException, RecurringItem, TransferSeries } from '../domain/schema'
+import { defaultPayer, SERIES_LABEL, seriesAmount, seriesName, seriesOwnership, type ScheduledEntry, type SeriesItem } from '../domain/scheduled'
+import type { Allocation, IncomeSource, OccurrenceException, Ownership, RecurringItem, TransferSeries } from '../domain/schema'
 import { useBudget } from '../state/budget'
-import { AllocationForm, IncomeForm, RecurringForm, TransferForm } from './forms'
-import { MoneyInput, PayerPicker } from './inputs'
+import { AccountSelect } from './EntryForm'
+import { AllocationForm, CategorySelect, IncomeForm, RecurringForm, TransferForm } from './forms'
+import { MoneyInput, OwnershipPicker, PayerPicker } from './inputs'
 import { Alert, Field, Modal } from './ui'
 
 /**
@@ -21,6 +22,9 @@ export function OccurrenceDialog({ entry, onClose }: { entry: ScheduledEntry; on
   const [date, setDate] = useState(entry.date)
   const [paidBy, setPaidBy] = useState(entry.tx.paidBy)
   const [note, setNote] = useState(entry.tx.notes ?? '')
+  const [categoryId, setCategoryId] = useState(entry.tx.categoryId ?? '')
+  const [accountId, setAccountId] = useState(entry.tx.accountId ?? '')
+  const [ownership, setOwnership] = useState<Ownership>(entry.tx.ownership)
   const [error, setError] = useState<string | null>(null)
   const [editingSeries, setEditingSeries] = useState(false)
 
@@ -40,6 +44,17 @@ export function OccurrenceDialog({ entry, onClose }: { entry: ScheduledEntry; on
   const basePayer = defaultPayer(entry.kind, item)
   const baseAmount = seriesAmount(entry.kind, item)
   const isPast = entry.date <= b.today
+  const hasCategory = entry.kind === 'incomes' || entry.kind === 'recurring'
+  const hasOwnership = entry.kind === 'recurring' || entry.kind === 'allocations'
+  const baseCategory = (item as RecurringItem | IncomeSource).categoryId ?? ''
+  const baseAccount = entry.kind === 'transfers' ? (item as TransferSeries).fromAccountId : ((item as RecurringItem).accountId ?? '')
+  const baseOwnership = seriesOwnership(entry.kind, item)
+  const sameOwner = JSON.stringify(ownership) === JSON.stringify(baseOwnership)
+  const fieldsPatch = {
+    ...(hasCategory && categoryId ? { categoryId } : {}),
+    accountId,
+    ...(hasOwnership ? { ownership } : {}),
+  }
 
   const read = () => {
     const cents = parseMoney(amount)
@@ -60,18 +75,21 @@ export function OccurrenceDialog({ entry, onClose }: { entry: ScheduledEntry; on
       ...(date !== entry.originalDate ? { date } : {}),
       ...(paidBy !== basePayer ? { paidBy } : {}),
       ...(note.trim() ? { note: note.trim() } : {}),
+      ...(hasCategory && categoryId && categoryId !== baseCategory ? { categoryId } : {}),
+      ...(accountId !== baseAccount ? { accountId } : {}),
+      ...(hasOwnership && !sameOwner ? { ownership } : {}),
     }
     done(await b.editOccurrence(entry, Object.keys(ex).length ? ex : null))
   }
   const saveFollowing = async () => {
     const cents = read()
     if (cents === null) return
-    done(await b.editFollowing(entry, { amount: cents, paidBy, ...(date !== entry.originalDate ? { date } : {}) }))
+    done(await b.editFollowing(entry, { amount: cents, paidBy, ...fieldsPatch, ...(date !== entry.originalDate ? { date } : {}) }))
   }
   const saveAll = async () => {
     const cents = read()
     if (cents === null) return
-    const ok = await b.editSeries(entry, { amount: cents, paidBy })
+    const ok = await b.editSeries(entry, { amount: cents, paidBy, ...fieldsPatch })
     done(ok && (!entry.edited || (await b.editOccurrence(entry, null))))
   }
 
@@ -118,6 +136,25 @@ export function OccurrenceDialog({ entry, onClose }: { entry: ScheduledEntry; on
                 allowJoint={entry.kind !== 'incomes'}
               />
             </Field>
+            <div className="form-grid">
+              {hasCategory && (
+                <Field label={entry.kind === 'incomes' ? 'Kind of income' : 'Category'}>
+                  <CategorySelect
+                    value={categoryId}
+                    onChange={setCategoryId}
+                    categories={household.categories.filter((c) => (c.kind === (entry.kind === 'incomes' ? 'income' : 'expense') && !c.archived) || c.id === categoryId)}
+                  />
+                </Field>
+              )}
+              <Field label={entry.kind === 'incomes' ? 'Paid into account' : 'From account'}>
+                <AccountSelect value={accountId} onChange={setAccountId} placeholder="—" />
+              </Field>
+            </div>
+            {hasOwnership && (
+              <Field label={entry.kind === 'recurring' ? 'Whose cost' : 'Counts as whose savings'} group>
+                <OwnershipPicker value={ownership} onChange={setOwnership} people={household.people} jointLabel="👫 Shared" />
+              </Field>
+            )}
             <Field label="Note for this occurrence">
               <input className="input" value={note} onChange={(e) => setNote(e.target.value)} />
             </Field>
@@ -170,7 +207,7 @@ export function OccurrenceDialog({ entry, onClose }: { entry: ScheduledEntry; on
           </button>
         </div>
         <button className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setEditingSeries(true)}>
-          Edit series details (name, category, schedule)…
+          Edit series details (name, schedule, notes)…
         </button>
       </div>
     </Modal>

@@ -11,7 +11,7 @@ import { Alert, Field, Modal } from './ui'
 
 const centsToInput = (c?: number) => (c === undefined ? '' : (c / 100).toFixed(2))
 
-function CategorySelect({
+export function CategorySelect({
   value,
   onChange,
   categories,

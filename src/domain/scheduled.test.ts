@@ -172,4 +172,18 @@ describe('transfers between accounts', () => {
   it('projects money moved into investments as planned savings', () => {
     expect(projectMonth(p, h, '2026-08', { kind: 'household' }, ctx).savings).toBe(500_00)
   })
+
+  it('lets one occurrence (or this & following) use a different category, account and owner', () => {
+    const plan: PlanDoc = { ...createPlan(2027), recurring: [rent] }
+    const mine = { type: 'personal', personId: 'a' } as const
+    const one = setOccurrenceException(plan, 'recurring', 'rent', '2026-07-15', { categoryId: 'cat-home', accountId: 'acc-card', ownership: mine }, t)
+    const [first, second] = scheduledEntries(one, household, '2026-07-01', '2026-07-31')
+    expect(first.tx).toMatchObject({ categoryId: 'cat-rent', ownership: rent.ownership })
+    expect(second.tx).toMatchObject({ categoryId: 'cat-home', accountId: 'acc-card', ownership: mine })
+
+    const following = splitSeriesAt(plan, 'recurring', 'rent', '2026-07-29', { categoryId: 'cat-home', accountId: 'acc-card', ownership: mine }, 'rent-2', t)
+    const later = following.recurring.find((r) => r.id === 'rent-2')!
+    expect(later).toMatchObject({ categoryId: 'cat-home', accountId: 'acc-card', ownership: mine, copiedFrom: 'rent' })
+    expect(following.recurring.find((r) => r.id === 'rent')!.schedule.endDate).toBe('2026-07-28')
+  })
 })

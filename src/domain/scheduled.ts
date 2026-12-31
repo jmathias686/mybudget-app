@@ -110,7 +110,7 @@ export function scheduledEntries(
         amount: Math.max(o.amount, 1),
         paidBy: o.exception?.paidBy ?? defaultPayer(kind, item),
         notes: o.exception?.note,
-        accountId: (item as RecurringItem).accountId,
+        accountId: o.exception?.accountId ?? (item as RecurringItem).accountId,
         createdAt: item.createdAt,
         createdBy: item.createdBy,
         updatedAt: item.updatedAt,
@@ -123,12 +123,18 @@ export function scheduledEntries(
           ...base,
           type: 'income',
           description: inc.name,
-          categoryId: inc.categoryId,
+          categoryId: o.exception?.categoryId ?? inc.categoryId,
           ownership: { type: 'personal', personId: inc.personId },
         }
       } else if (kind === 'recurring') {
         const r = item as RecurringItem
-        tx = { ...base, type: 'expense', description: r.name, categoryId: r.categoryId, ownership: r.ownership }
+        tx = {
+          ...base,
+          type: 'expense',
+          description: r.name,
+          categoryId: o.exception?.categoryId ?? r.categoryId,
+          ownership: o.exception?.ownership ?? r.ownership,
+        }
       } else if (kind === 'allocations') {
         const a = item as Allocation
         tx = {
@@ -136,9 +142,9 @@ export function scheduledEntries(
           type: 'savings',
           description: seriesName(kind, item, household),
           bucketId: a.bucketId,
-          accountId: a.accountId,
+          accountId: o.exception?.accountId ?? a.accountId,
           toAccountId: bucketAccount.get(a.bucketId),
-          ownership: a.ownership,
+          ownership: o.exception?.ownership ?? a.ownership,
         }
       } else {
         const tr = item as TransferSeries
@@ -146,7 +152,7 @@ export function scheduledEntries(
           ...base,
           type: 'transfer',
           description: tr.name,
-          accountId: tr.fromAccountId,
+          accountId: o.exception?.accountId ?? tr.fromAccountId,
           toAccountId: tr.toAccountId,
           ownership: { type: 'joint', split: { method: 'household-default' } },
         }
@@ -248,15 +254,27 @@ export interface SeriesPatch {
   paidBy?: string
   /** New date for the first changed occurrence (shifts the cycle from there on). */
   date?: ISODate
+  /** Income / regular expense category. */
+  categoryId?: string
+  /** Account it's paid from (transfers: the from-account); '' clears it. */
+  accountId?: string
+  /** Regular expenses and savings: whose cost / savings it is. */
+  ownership?: Ownership
+}
+
+function applyPatch(kind: SeriesKind, item: SeriesItem, patch: SeriesPatch): SeriesItem {
+  let next = withAmount(kind, item, patch.amount)
+  if (patch.paidBy !== undefined && kind !== 'incomes') next = { ...next, paidBy: patch.paidBy } as SeriesItem
+  if (patch.categoryId !== undefined && (kind === 'incomes' || kind === 'recurring')) next = { ...next, categoryId: patch.categoryId } as SeriesItem
+  if (patch.accountId !== undefined)
+    next = (kind === 'transfers' ? { ...next, fromAccountId: patch.accountId } : { ...next, accountId: patch.accountId || undefined }) as SeriesItem
+  if (patch.ownership !== undefined && (kind === 'recurring' || kind === 'allocations')) next = { ...next, ownership: patch.ownership } as SeriesItem
+  return next
 }
 
 /** Applies a change to every occurrence of the series (exceptions on individual occurrences are kept). */
 export function updateSeries(plan: PlanDoc, kind: SeriesKind, itemId: string, patch: SeriesPatch, t: Touch): PlanDoc {
-  return mapItem(plan, kind, itemId, (item) => {
-    let next = withAmount(kind, item, patch.amount)
-    if (patch.paidBy !== undefined && kind !== 'incomes') next = { ...next, paidBy: patch.paidBy } as SeriesItem
-    return touched(next, t)
-  })
+  return mapItem(plan, kind, itemId, (item) => touched(applyPatch(kind, item, patch), t))
 }
 
 /**
@@ -277,8 +295,7 @@ export function splitSeriesAt(
   const startDate = patch.date ?? originalDate
   const shifted = startDate !== originalDate
 
-  let following = withAmount(kind, item, patch.amount)
-  if (patch.paidBy !== undefined && kind !== 'incomes') following = { ...following, paidBy: patch.paidBy } as SeriesItem
+  let following = applyPatch(kind, item, patch)
   following = {
     ...following,
     schedule: { ...item.schedule, startDate },

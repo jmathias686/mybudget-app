@@ -161,7 +161,7 @@ export function DashboardPage() {
         <MortgageWidget />
       </div>
 
-      <Card title="Projected vs actual" actions={<span className="muted small">Bars = actual · dashed = plan</span>}>
+      <Card title="Projected vs actual" actions={<span className="muted small">Bars = actual · tick = plan · faded = upcoming</span>}>
         <ProjectedVsActualChart rows={rows} currentMonth={lastActualMonth} />
       </Card>
 
