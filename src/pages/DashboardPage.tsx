@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { DonutChart, ProjectedVsActualChart, SavingsTrajectoryChart, WhoPaysChart, type Slice } from '../components/charts'
 import { AccountsWidget, SavingsWidget } from '../components/AccountsWidget'
 import { BudgetsWidget, SafeToSpendStat } from '../components/Budgets'
+import { DataHealthNotice } from '../components/DataHealth'
 import { ForecastWarnings } from '../components/Forecast'
 import { LoanRepaymentCheck } from '../components/LoanRepaymentCheck'
 import { MortgageWidget } from '../components/MortgageWidget'
@@ -105,6 +106,7 @@ export function DashboardPage() {
       <PlanRollover />
 
       <LoanRepaymentCheck />
+      <DataHealthNotice />
       <ForecastWarnings />
       <div className="grid grid-kpi">
         <SafeToSpendStat />

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { EntryForm } from '../components/EntryForm'
 import { FilterButton } from '../components/Filters'
 import { bucketIcon, categoryIcon } from '../components/icons'
@@ -90,7 +91,8 @@ export function RecurringPage() {
   const [status, setStatus] = useState<StatusFilter>('current')
   const [sort, setSort] = useState<Sort>('next')
   const [view, setView] = useState<'list' | 'cost'>('list')
-  const [query, setQuery] = useState('')
+  const [params] = useSearchParams()
+  const [query, setQuery] = useState(() => params.get('q') ?? '')
   const [open, setOpen] = useState<SeriesSummary | null>(null)
   const [adding, setAdding] = useState(false)
 

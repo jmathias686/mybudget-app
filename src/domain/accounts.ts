@@ -60,13 +60,14 @@ export function summariseAccounts(
   allActuals: Transaction[],
   today: ISODate,
   visible: { account?: (a: Account) => boolean; goal?: (g: Bucket) => boolean } = {},
+  precomputed?: { balances: Map<string, Cents>; goals: Map<string, Cents> },
 ): AccountsSummary {
   const balances = new Map<string, Cents>()
   let cash = 0
   let investments = 0
   let creditOwed = 0
   for (const a of household.accounts.filter((x) => !x.archived)) {
-    const money = accountMoney(a, household, allActuals, today)
+    const money = precomputed?.balances.get(a.id) ?? accountMoney(a, household, allActuals, today)
     balances.set(a.id, money)
     if (visible.account && !visible.account(a)) continue
     if (CASH_KINDS.includes(a.kind)) cash += money
@@ -75,6 +76,6 @@ export function summariseAccounts(
   }
   const goalsSaved = household.buckets
     .filter((b) => !b.archived && b.kind !== 'spending' && (!visible.goal || visible.goal(b)))
-    .reduce((s, b) => s + goalBalance(b, actuals), 0)
+    .reduce((s, b) => s + (precomputed?.goals.get(b.id) ?? goalBalance(b, actuals)), 0)
   return { balances, cash, investments, creditOwed, goalsSaved }
 }

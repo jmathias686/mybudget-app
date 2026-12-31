@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { DataHealthCard } from '../components/DataHealth'
 import { AccountsManager } from '../components/AccountForm'
 import { CategoriesManager } from '../components/CategoriesManager'
 import { Alert, Card, Field, PersonChip, Spinner } from '../components/ui'
@@ -255,6 +256,7 @@ export function SettingsPage() {
       <div className="page-header">
         <h1>Settings</h1>
       </div>
+      <DataHealthCard />
       <HouseholdSettings />
       <AccountsManager />
       <CategoriesManager />

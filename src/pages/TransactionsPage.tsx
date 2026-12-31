@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { EntryForm } from '../components/EntryForm'
 import { FilterButton } from '../components/Filters'
 import { bucketIcon, categoryIcon } from '../components/icons'
@@ -19,9 +19,10 @@ type Row = { t: Transaction; entry?: ScheduledEntry; visible: number }
 export function TransactionsPage() {
   const b = useBudget()
   const { household, months, scope, ctx, today } = b
-  const [month, setMonth] = useState<string>(() => (months.includes(monthOf(today)) ? monthOf(today) : 'all'))
+  const [params] = useSearchParams()
+  const [month, setMonth] = useState<string>(() => (!params.get('q') && months.includes(monthOf(today)) ? monthOf(today) : 'all'))
   const [type, setType] = useState<TransactionType | 'all'>('all')
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(() => params.get('q') ?? '')
   const [includeRecurring, setIncludeRecurring] = useState(() => loadPrefs().includeRecurring ?? false)
   const [showUpcoming, setShowUpcoming] = useState(false)
   const [showSkipped, setShowSkipped] = useState(false)

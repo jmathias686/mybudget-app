@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { NetWorthChart, SavingsRateChart, SpendingTrendChart } from '../components/charts'
 import { categoryIcon } from '../components/icons'
 import { Card, EmptyState, Money, Progress, Stat } from '../components/ui'
-import { goalBalance } from '../domain/accounts'
 import { createPlan, GROUP_COLOURS } from '../domain/defaults'
 import { fyLabel, monthLabel, monthOf } from '../domain/dates'
 import { filterPlan } from '../domain/filters'
@@ -46,7 +45,7 @@ export function InsightsPage() {
   )
   const comparison = compareMonths(rows, month, prevRows).slice(0, 12)
   // Goal balances always include every saving, whatever the filters.
-  const goalBalances = useMemo(() => new Map(household.buckets.map((g) => [g.id, goalBalance(g, b.actuals)])), [household, b.actuals])
+  const goalBalances = b.goalBalances
   const eofy = useMemo(
     () => projectEofy(plan, household, months, transactions, scheduled, goalBalances, today, scope, ctx),
     [plan, household, months, transactions, scheduled, goalBalances, today, scope, ctx],

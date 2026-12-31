@@ -2,7 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { fyMonths, fyOf, fyRange, monthOf, todayISO } from '../domain/dates'
 import { normaliseRepayments, repaymentCandidates, repaymentIssues, type RepaymentIssue } from '../domain/loans'
 import { shouldRecord, takeSnapshot, withSnapshot } from '../domain/networth'
+import { accountMoney, goalBalance, summariseAccounts, type AccountsSummary } from '../domain/accounts'
 import { createPlan } from '../domain/defaults'
+import { checkHealth, type HealthFix, type HealthIssue } from '../domain/health'
 import { accountVisible, cleanFilters, filterPlan, goalVisible, isFiltering, matchesTransaction, type Filters } from '../domain/filters'
 import { buildSplitContext } from '../domain/projections'
 import { newId, nowISO, removeById, stamp, upsertById } from '../domain/records'
@@ -116,10 +118,18 @@ interface BudgetApi {
   saveLoan(loan: Loan, adoptIds?: string[]): Promise<boolean>
   /** Loans whose counted repayments in the selected FY need fixing (double-ups, gaps, dates, category) – with a preview. */
   repaymentIssues: RepaymentIssue[]
-  /** Normalises a loan's repayments in the selected FY counting from `from` (merges left-over series, removes double-ups). */
-  repairLoanRepayments(loanId: string, from: string): Promise<boolean>
+  /** Normalises a loan's repayments in a FY plan (default: selected) counting from `from` (merges left-over series, removes double-ups). */
+  repairLoanRepayments(loanId: string, from: string, fy?: number): Promise<boolean>
+  /** Problems found in the data (all years), each explained and mostly fixable in one tap. */
+  health: HealthIssue[]
+  applyHealthFix(fix: HealthFix): Promise<boolean>
   /** First and last day of the selected financial year. */
   range: { start: string; end: string }
+  /** Estimated money in each (non-archived) account today; goal balances (opening + saved this FY). Computed once per change. */
+  balances: Map<string, number>
+  goalBalances: Map<string, number>
+  /** Totals over the accounts/goals passing `visible` (default: all), using the precomputed balances. */
+  accountsSummary(visible?: { account?: (a: Account) => boolean; goal?: (g: Bucket) => boolean }): AccountsSummary
   updateHousehold(mutate: (h: HouseholdDoc) => HouseholdDoc): Promise<boolean>
   /** Monthly limits per category for the selected FY. */
   saveCategoryBudgets(budgets: Record<string, number>): Promise<boolean>
@@ -234,7 +244,8 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
     [backend],
   )
 
-  const api = useMemo<BudgetApi | null>(() => {
+  // Heavy derived data – recomputed only when the data, date, person or filters change (not on every save or error).
+  const derived = useMemo(() => {
     if (!data) return null
     const { household } = data
     const fyStartMonth = household.settings.fyStartMonth
@@ -269,9 +280,56 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
           actuals: actuals.filter(matches),
         }
       : { plan, transactions, scheduled, actuals }
+    const balances = new Map(household.accounts.filter((a) => !a.archived).map((a) => [a.id, accountMoney(a, household, allActuals, today)]))
+    const goalBalances = new Map(household.buckets.map((g) => [g.id, goalBalance(g, actuals)]))
+    const issues = repaymentIssues(household, data.plans, plan, range, today)
+    const health = checkHealth(household, data.plans, data.ledgers, today)
+    return {
+      household, fyStartMonth, months, range, plan, allLedgers, fyLedgers, transactions, scheduled, actuals, allActuals, ctx,
+      validScope, splitsOn, validFilters, filtering, matches, filtered, balances, goalBalances, issues, health,
+    }
+  }, [data, today, scope, filters])
+
+  const api = useMemo<BudgetApi | null>(() => {
+    if (!data || !derived) return null
+    const {
+      household, fyStartMonth, months, range, plan, allLedgers, fyLedgers, transactions, scheduled, actuals, allActuals, ctx,
+      validScope, splitsOn, validFilters, filtering, matches, filtered,
+    } = derived
     const touch = () => ({ actor, now: nowISO() })
     const freezeIfPaidByPerson = <T extends { ownership: Transaction['ownership']; paidBy?: string }>(item: T): T =>
       item.paidBy && item.paidBy !== 'joint' ? { ...item, ownership: freezeOwnership(item.ownership, ctx) } : item
+
+    const repairLoan = (loanId: string, chosenFrom: string, fyArg?: number) =>
+      run(async () => {
+        const fy = fyArg ?? data.fy
+        const range = fyRange(fy, fyStartMonth)
+        const original = household.loans.find((l) => l.id === loanId)
+        if (!original) throw new Error('Loan not found')
+        const loan: Loan = { ...original, categoryId: original.categoryId ?? MORTGAGE_CATEGORY.id, countRepaymentsFrom: chosenFrom }
+        const from = chosenFrom > range.start ? chosenFrom : range.start
+        let seriesId = loan.repaymentSeriesId
+        const t = touch()
+        const [p, hh] = await backend.updateMany(
+          [
+            op(docPath.plan(fy), planDocSchema, (cur) => {
+              const current = cur ?? createPlan(fy)
+              const plans = { ...data.plans, [fy]: current }
+              const adopt = repaymentCandidates(loan, household, plans, current)
+              const res = normaliseRepayments({ plan: current, plans, loan, range, from, today, adopt, newId, t })
+              seriesId = res.seriesId ?? seriesId
+              return res.plan
+            }),
+            op(docPath.household, householdDocSchema, (cur) => {
+              if (!cur) throw new Error('Household data not found')
+              const categories = cur.categories.some((c) => c.id === MORTGAGE_CATEGORY.id) ? cur.categories : [...cur.categories, MORTGAGE_CATEGORY]
+              return { ...cur, categories, loans: upsertById(cur.loans, { ...loan, repaymentSeriesId: seriesId }) }
+            }),
+          ],
+          `Fix repayments for loan ${loanId}`,
+        )
+        setData((d) => (d ? { ...d, household: hh, plans: { ...d.plans, [fy]: p } } : d))
+      })
 
     return {
       household,
@@ -418,36 +476,26 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
           }
         }),
 
-      repaymentIssues: repaymentIssues(household, data.plans, plan, range, today),
-      repairLoanRepayments: (loanId, chosenFrom) =>
-        run(async () => {
-          const original = household.loans.find((l) => l.id === loanId)
-          if (!original) throw new Error('Loan not found')
-          const loan: Loan = { ...original, categoryId: original.categoryId ?? MORTGAGE_CATEGORY.id, countRepaymentsFrom: chosenFrom }
-          const from = chosenFrom > range.start ? chosenFrom : range.start
-          let seriesId = loan.repaymentSeriesId
-          const t = touch()
-          const [p, hh] = await backend.updateMany(
-            [
-              op(docPath.plan(data.fy), planDocSchema, (cur) => {
-                const current = cur ?? createPlan(data.fy)
-                const plans = { ...data.plans, [data.fy]: current }
-                const adopt = repaymentCandidates(loan, household, plans, current)
-                const res = normaliseRepayments({ plan: current, plans, loan, range, from, today, adopt, newId, t })
-                seriesId = res.seriesId ?? seriesId
-                return res.plan
-              }),
-              op(docPath.household, householdDocSchema, (cur) => {
-                if (!cur) throw new Error('Household data not found')
-                const categories = cur.categories.some((c) => c.id === MORTGAGE_CATEGORY.id) ? cur.categories : [...cur.categories, MORTGAGE_CATEGORY]
-                return { ...cur, categories, loans: upsertById(cur.loans, { ...loan, repaymentSeriesId: seriesId }) }
-              }),
-            ],
-            `Fix repayments for loan ${loanId}`,
-          )
-          setData((d) => (d ? { ...d, household: hh, plans: { ...d.plans, [data.fy]: p } } : d))
-        }),
+      repaymentIssues: derived.issues,
+      balances: derived.balances,
+      goalBalances: derived.goalBalances,
+      accountsSummary: (visible) =>
+        summariseAccounts(household, actuals, allActuals, today, visible, { balances: derived.balances, goals: derived.goalBalances }),
+      repairLoanRepayments: repairLoan,
       range,
+      health: derived.health,
+      applyHealthFix: async (fix) => {
+        if (fix.type === 'loan') return repairLoan(fix.loanId, fix.from, fix.fy)
+        return run(() =>
+          updatePlan(fix.fy, (p) => {
+            if (fix.type === 'remove-series') return deleteSeries(p, fix.kind, fix.itemId)
+            const drop = new Set(fix.dates)
+            const clean = <T extends { id: string; exceptions?: Record<string, unknown> }>(i: T): T =>
+              i.id === fix.itemId && i.exceptions ? { ...i, exceptions: Object.fromEntries(Object.entries(i.exceptions).filter(([d]) => !drop.has(d))) } : i
+            return { ...p, [fix.kind]: (p[fix.kind] as Array<{ id: string; exceptions?: Record<string, unknown> }>).map(clean) }
+          }),
+        )
+      },
 
       updateHousehold: (mutate) =>
         run(async () => {
@@ -484,7 +532,7 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
         snapshots: data.snapshots,
       }),
     }
-  }, [data, today, scope, filters, me, saving, error, run, actor, updateLedger, updatePlan, backend, setAutoLockMinutes])
+  }, [data, derived, today, me, saving, error, run, actor, updateLedger, updatePlan, backend, setAutoLockMinutes])
 
   // Record a net-worth snapshot about once a week (silently; failures are ignored).
   const autoRecorded = useRef(false)

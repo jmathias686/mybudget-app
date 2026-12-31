@@ -5,7 +5,7 @@ import { ForecastCard } from '../components/Forecast'
 import { AllocationForm, TransferForm } from '../components/forms'
 import { bucketIcon, categoryIcon } from '../components/icons'
 import { Card, EmptyState, Modal, Money, PayerChip, Progress, Stat } from '../components/ui'
-import { flowFor, goalBalance, isLiability, summariseAccounts } from '../domain/accounts'
+import { flowFor, isLiability } from '../domain/accounts'
 import { NO_ACCOUNT } from '../domain/filters'
 import { formatDate, monthLabel, monthOf } from '../domain/dates'
 import { formatMoney, sum } from '../domain/money'
@@ -37,7 +37,7 @@ function AccountDetail({ account, onClose }: { account: Account; onClose: () => 
   const { household, actuals, today, months } = b
   const [month, setMonth] = useState(months.includes(monthOf(today)) ? monthOf(today) : months[0])
   const [editing, setEditing] = useState(false)
-  const balance = summariseAccounts(household, actuals, b.allActuals, today).balances.get(account.id) ?? 0
+  const balance = b.balances.get(account.id) ?? 0
   const flows = actuals
     .filter((t) => monthOf(t.date) === month)
     .map((t) => ({ t, flow: flowFor(account.id, t, household) }))
@@ -68,7 +68,7 @@ function AccountDetail({ account, onClose }: { account: Account; onClose: () => 
           Goals held here:{' '}
           {goals.map((g) => (
             <span key={g.id} className="chip" style={{ marginRight: 4 }}>
-              {bucketIcon(g)} {g.name} {formatMoney(goalBalance(g, actuals), { cents: false })}
+              {bucketIcon(g)} {g.name} {formatMoney(b.goalBalances.get(g.id) ?? 0, { cents: false })}
             </span>
           ))}
         </div>
@@ -121,9 +121,9 @@ function AccountDetail({ account, onClose }: { account: Account; onClose: () => 
 
 export function AccountsPage() {
   const b = useBudget()
-  const { household, actuals, allActuals, today, plan, scope } = b
+  const { household, actuals, today, plan, scope } = b
   const month = monthOf(today)
-  const summary = summariseAccounts(household, actuals, allActuals, today, { account: b.accountVisible, goal: b.goalVisible })
+  const summary = b.accountsSummary({ account: b.accountVisible, goal: b.goalVisible })
   const narrowed = b.filters.accountIds.length > 0 || scope.kind !== 'household'
   const spendable = useSpendable(month)
   const [open, setOpen] = useState<Account | null>(null)

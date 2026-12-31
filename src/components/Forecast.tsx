@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { CASH_KINDS, summariseAccounts } from '../domain/accounts'
+import { CASH_KINDS } from '../domain/accounts'
 import { addDays, addMonthsClamped, formatDate } from '../domain/dates'
 import { cashFlowForecast, forecastEntries, type Forecast } from '../domain/forecast'
 import { formatMoney } from '../domain/money'
@@ -13,12 +13,11 @@ type Horizon = keyof typeof HORIZONS
 
 function useForecast(months: number): Forecast {
   const b = useBudget()
-  const { household, plans, actuals, allActuals, today } = b
+  const { household, plans, balances, today } = b
   return useMemo(() => {
     const to = addMonthsClamped(today, months)
-    const balances = summariseAccounts(household, actuals, allActuals, today).balances
     return cashFlowForecast(household, forecastEntries(plans, household, addDays(today, 1), to), balances, today, to)
-  }, [household, plans, actuals, allActuals, today, months])
+  }, [household, plans, balances, today, months])
 }
 
 /** Dashboard banner: accounts projected to go negative in the next 3 months. */
