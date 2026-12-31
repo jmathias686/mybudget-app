@@ -247,22 +247,36 @@ export function IncomeForm({ existing, onClose }: { existing?: IncomeSource; onC
   )
 }
 
-export function AllocationForm({ existing, onClose }: { existing?: Allocation; onClose: () => void }) {
+export function AllocationForm({
+  existing,
+  defaultBucketId,
+  defaultStart,
+  onClose,
+}: {
+  existing?: Allocation
+  /** New allocation: pre-select this goal / spending pot (its owner becomes the default owner and payer). */
+  defaultBucketId?: string
+  defaultStart?: string
+  onClose: () => void
+}) {
   const b = useBudget()
   const { household } = b
   const fyStart = fyRange(b.fy, household.settings.fyStartMonth).start
-  const [bucketId, setBucketId] = useState(existing?.bucketId ?? '')
+  const preset = household.buckets.find((x) => x.id === defaultBucketId)
+  const [bucketId, setBucketId] = useState(existing?.bucketId ?? defaultBucketId ?? '')
   const [amount, setAmount] = useState(centsToInput(existing?.amount))
-  const [schedule, setSchedule] = useState<Schedule>(existing?.schedule ?? defaultSchedule('monthly', fyStart))
-  const [ownership, setOwnership] = useState<Ownership>(existing?.ownership ?? JOINT_DEFAULT)
-  const [paidBy, setPaidBy] = useState(() => (existing ? defaultPayer('allocations', existing) : JOINT_PAYER))
+  const [schedule, setSchedule] = useState<Schedule>(existing?.schedule ?? defaultSchedule('monthly', defaultStart ?? fyStart))
+  const [ownership, setOwnership] = useState<Ownership>(existing?.ownership ?? preset?.ownership ?? JOINT_DEFAULT)
+  const [paidBy, setPaidBy] = useState(() =>
+    existing ? defaultPayer('allocations', existing) : preset?.ownership.type === 'personal' ? preset.ownership.personId : JOINT_PAYER,
+  )
   const [accountId, setAccountId] = useState(existing?.accountId ?? '')
   const [error, setError] = useState<string | null>(null)
 
   const submit = async () => {
     const cents = parseMoney(amount)
     if (cents === null || cents < 0) return setError('Enter a valid amount')
-    if (!bucketId) return setError('Choose a bucket')
+    if (!bucketId) return setError('Choose a goal or spending money')
     const ok = await b.savePlanItem('allocations', {
       ...existing,
       id: existing?.id ?? newId(),
@@ -281,14 +295,14 @@ export function AllocationForm({ existing, onClose }: { existing?: Allocation; o
 
   return (
     <FormModal
-      title={existing ? 'Edit allocation' : 'Add savings / spending allocation'}
+      title={existing ? 'Edit regular transfer' : 'Add savings or spending money'}
       onClose={onClose}
       onSubmit={submit}
       onDelete={existing ? remove : undefined}
       error={error}
     >
       <div className="form-grid">
-        <Field label="Bucket">
+        <Field label="Goal or spending money">
           <select className="input" value={bucketId} onChange={(e) => setBucketId(e.target.value)} required>
             <option value="">Choose…</option>
             {household.buckets

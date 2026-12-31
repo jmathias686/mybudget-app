@@ -20,7 +20,7 @@ export interface MonthFigures {
   housing: Cents
   /** Savings + investment buckets. */
   savings: Cents
-  /** Spending-bucket allocations ("Spendable income") – planned discretionary spend. Plan only. */
+  /** Spending money: allocations to spending pots (each person's and shared) – planned everyday/one-off spend. Plan only. */
   spending: Cents
   byBucket: Record<string, Cents>
 }

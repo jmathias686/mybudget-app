@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { AccountForm } from '../components/AccountForm'
 import { ACCOUNT_KIND_LABELS, KIND_ICON } from '../components/accountMeta'
 import { ForecastCard } from '../components/Forecast'
@@ -6,31 +7,13 @@ import { AllocationForm, TransferForm } from '../components/forms'
 import { bucketIcon, categoryIcon } from '../components/icons'
 import { Card, EmptyState, Modal, Money, PayerChip, Progress, Stat } from '../components/ui'
 import { flowFor, isLiability } from '../domain/accounts'
+import { spendingMoney } from '../domain/moneyPlan'
 import { NO_ACCOUNT } from '../domain/filters'
 import { formatDate, monthLabel, monthOf } from '../domain/dates'
 import { formatMoney, sum } from '../domain/money'
-import { amountInMonth, FREQUENCY_LABELS, nextOccurrence } from '../domain/recurrence'
+import { FREQUENCY_LABELS, nextOccurrence } from '../domain/recurrence'
 import type { Account, Allocation, TransferSeries } from '../domain/schema'
 import { useBudget } from '../state/budget'
-
-/** Per person: planned "spendable" budget this month vs their own one-off spending. */
-function useSpendable(month: string) {
-  const b = useBudget()
-  const { household, plan, transactions, scope } = b
-  const people = household.people.filter((p) => scope.kind === 'household' || (scope.kind === 'person' && scope.personId === p.id))
-  return people.map((p) => {
-    const budgetIds = new Set(
-      household.buckets.filter((x) => x.kind === 'spending' && x.ownership.type === 'personal' && x.ownership.personId === p.id).map((x) => x.id),
-    )
-    const budget = sum(plan.allocations.filter((a) => budgetIds.has(a.bucketId)).map((a) => amountInMonth(a, month)))
-    const spent = sum(
-      transactions
-        .filter((t) => t.type === 'expense' && monthOf(t.date) === month && t.ownership.type === 'personal' && t.ownership.personId === p.id)
-        .map((t) => t.amount),
-    )
-    return { person: p, budget, spent, left: budget - spent }
-  })
-}
 
 function AccountDetail({ account, onClose }: { account: Account; onClose: () => void }) {
   const b = useBudget()
@@ -125,7 +108,7 @@ export function AccountsPage() {
   const month = monthOf(today)
   const summary = b.accountsSummary({ account: b.accountVisible, goal: b.goalVisible })
   const narrowed = b.filters.accountIds.length > 0 || scope.kind !== 'household'
-  const spendable = useSpendable(month)
+  const spending = spendingMoney(plan, household, b.transactions, today, scope, b.ctx)
   const [open, setOpen] = useState<Account | null>(null)
   const [adding, setAdding] = useState(false)
   const [editingTransfer, setEditingTransfer] = useState<TransferSeries | 'new' | null>(null)
@@ -175,31 +158,33 @@ export function AccountsPage() {
         />
       </div>
 
-      {spendable.length > 0 && (
-      <Card title={`Spendable – ${monthLabel(month, 'long')}`}>
-        {spendable.every((s) => s.budget === 0) ? (
-          <EmptyState title="No spending budgets planned">
-            Add a regular “Spendable” allocation per person on the Plan page (Savings → spending budget goal).
-          </EmptyState>
-        ) : (
-          <div className="grid grid-2">
-            {spendable.map(({ person, budget, spent, left }) => (
-              <div key={person.id} className="stack" style={{ gap: 6 }}>
-                <div className="row" style={{ justifyContent: 'space-between' }}>
-                  <PayerChip payerId={person.id} people={household.people} />
-                  <span className={`num ${left < 0 ? 'neg' : 'pos'}`}>
-                    <strong>{formatMoney(left)}</strong> left
-                  </span>
-                </div>
-                <Progress value={budget ? spent / budget : 0} colour={left < 0 ? 'var(--danger)' : person.colour} />
-                <span className="small muted">
-                  {formatMoney(spent, { cents: false })} of {formatMoney(budget, { cents: false })} spent on personal one-off purchases
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
+      {spending.length > 0 && (
+        <Card title={`Spending money – ${monthLabel(month, 'long')}`} actions={<Link to="/plan">Money plan →</Link>}>
+          {spending.every((s) => s.planned === 0) ? (
+            <EmptyState title="No spending money planned">Set how much each of you (and the household together) can spend in Plan → Money plan.</EmptyState>
+          ) : (
+            <div className="grid grid-2">
+              {spending.map(({ owner, planned, spent, left }) => {
+                const person = household.people.find((p) => p.id === owner)
+                return (
+                  <div key={owner} className="stack" style={{ gap: 6 }}>
+                    <div className="row" style={{ justifyContent: 'space-between' }}>
+                      {person ? <PayerChip payerId={owner} people={household.people} /> : <strong>Shared</strong>}
+                      <span className={`num ${left < 0 ? 'neg' : 'pos'}`}>
+                        <strong>{formatMoney(left)}</strong> left
+                      </span>
+                    </div>
+                    <Progress value={planned ? spent / planned : 0} colour={left < 0 ? 'var(--danger)' : (person?.colour ?? 'var(--joint)')} />
+                    <span className="small muted">
+                      {formatMoney(spent, { cents: false })} of {formatMoney(planned, { cents: false })} spent on {person ? 'personal' : 'shared'} one-off
+                      purchases
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </Card>
       )}
 
       <Card title={narrowed ? 'Accounts in this view' : 'Your accounts'}>

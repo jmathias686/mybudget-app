@@ -26,7 +26,7 @@ type Sort = 'next' | 'cost' | 'name'
 const GROUPS: Array<{ kind: SeriesKind; title: string }> = [
   { kind: 'incomes', title: 'Income' },
   { kind: 'recurring', title: 'Bills & regular expenses' },
-  { kind: 'allocations', title: 'Savings & spending budgets' },
+  { kind: 'allocations', title: 'Savings & spending money' },
   { kind: 'transfers', title: 'Transfers between accounts' },
 ]
 
@@ -209,11 +209,12 @@ export function RecurringPage() {
       <div className="grid grid-kpi">
         <Stat label="Income" value={<Money cents={income} />} sub={`per month · ${formatMoney(income * 12, { cents: false })}/yr`} />
         <Stat label="Bills" value={<Money cents={bills} />} sub={`per month · ${formatMoney(bills * 12, { cents: false })}/yr`} />
-        <Stat label="Saved & invested" value={<Money cents={saved} />} sub="per month, into goals & investments" />
+        <Stat label="Savings" value={<Money cents={saved} />} sub="per month, into goals & investments" />
+        <Stat label="Spending money" value={<Money cents={budgets} />} sub="per month, for everyday & one-off spending" />
         <Stat
-          label="Left over"
+          label="Not yet planned"
           value={<Money cents={income - bills - saved - budgets} tone />}
-          sub={budgets ? `per month after bills, savings and ${formatMoney(budgets, { cents: false })} spending budgets` : 'per month after bills & savings'}
+          sub="per month – income without a job yet (see Plan → Money plan)"
         />
       </div>
 

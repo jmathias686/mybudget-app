@@ -14,7 +14,7 @@ import { useBudget } from '../state/budget'
 const KIND_LABELS: Record<Bucket['kind'], string> = {
   savings: 'Savings goal',
   investment: 'Investment',
-  spending: 'Spending budget',
+  spending: 'Spending money',
 }
 const COLOURS = ['#10b981', '#6366f1', '#0ea5e9', '#8b5cf6', '#f59e0b', '#ec4899', '#14b8a6', '#ef4444', ...PERSON_COLOURS]
 

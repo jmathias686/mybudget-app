@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { addMonthsYM, monthLabel, monthOf } from '../domain/dates'
 import { filtersWhat } from '../domain/filters'
 import { budgetStatuses, safeToSpend } from '../domain/insights'
+import { spendingMoney } from '../domain/moneyPlan'
 import { formatMoney, parseMoney } from '../domain/money'
 import { actualMonth } from '../domain/projections'
 import { useBudget } from '../state/budget'
@@ -130,18 +131,42 @@ export function CategoryBudgetsEditor() {
   )
 }
 
-/** Dashboard KPI: what's left to spend this month after bills, savings and spending so far. */
-export function SafeToSpendStat() {
+/** Dashboard KPI: spending money left this month (each person's and the shared pot); falls back to income minus everything. */
+export function SpendingMoneyStat() {
+  const b = useBudget()
+  const pots = useMemo(
+    () => spendingMoney(b.filtered.plan, b.household, b.filtered.transactions, b.today, b.scope, b.ctx).filter((p) => p.planned > 0),
+    [b.filtered, b.household, b.today, b.scope, b.ctx],
+  )
+  if (!b.months.includes(monthOf(b.today)) || filtersWhat(b.filters)) return null
+  if (pots.length === 0) return <LeftToSpendStat />
+  const left = pots.reduce((s, p) => s + p.left, 0)
+  const name = (owner: string) => (owner === 'shared' ? 'Shared' : (b.household.people.find((p) => p.id === owner)?.name ?? '?'))
+  return (
+    <Stat
+      label="Spending money left"
+      value={<Money cents={left} tone />}
+      sub={
+        <>
+          {pots.map((p) => `${name(p.owner)} ${formatMoney(p.left, { cents: false })}`).join(' · ')}
+          {left > 0 && ` · ≈ ${formatMoney(pots.reduce((s, p) => s + p.perDay, 0), { cents: false })}/day`}
+        </>
+      }
+    />
+  )
+}
+
+/** Fallback when no spending money is planned: income this month minus bills, savings and spending so far. */
+function LeftToSpendStat() {
   const b = useBudget()
   const s = useMemo(
     () => safeToSpend(b.filtered.transactions, b.filtered.scheduled, b.household, b.today, b.scope, b.ctx),
     [b.filtered, b.household, b.today, b.scope, b.ctx],
   )
-  // Income isn't in a category/goal filter, so "left to spend" would be meaningless.
-  if (!b.months.includes(s.month) || filtersWhat(b.filters)) return null
+  if (!b.months.includes(s.month)) return null
   return (
     <Stat
-      label="Safe to spend"
+      label="Left to spend this month"
       value={<Money cents={s.safe} tone />}
       sub={
         s.safe > 0 ? (

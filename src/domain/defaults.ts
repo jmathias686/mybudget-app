@@ -80,7 +80,7 @@ export function createHousehold(name: string, people: NewPerson[]): HouseholdDoc
   people.forEach((p, i) =>
     buckets.push({
       id: `b-spend-${p.id}`,
-      name: `Spendable – ${p.name}`,
+      name: `Spending money – ${p.name}`,
       kind: 'spending',
       ownership: { type: 'personal', personId: p.id },
       openingBalance: 0,

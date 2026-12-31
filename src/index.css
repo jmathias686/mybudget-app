@@ -1181,3 +1181,76 @@ table.table {
   flex: 1 1 320px;
   min-width: 0;
 }
+/* ---------- money plan ---------- */
+.mp-bar {
+  display: flex;
+  height: 18px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: var(--surface-2);
+  margin: 6px 0 10px;
+}
+.mp-bar > span {
+  height: 100%;
+}
+.mp-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px 16px;
+}
+.mp-legend > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mp-legend .stat-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mp-sections {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px 24px;
+  margin-top: 16px;
+}
+.mp-sections section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mp-sections h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  font-size: 1rem;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 4px;
+}
+.mp-line {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+}
+.mp-line-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mp-series {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.mp-legend .num {
+  text-align: left;
+  font-size: 1.1rem;
+}
+.mp-line .btn-ghost {
+  padding: 2px 6px;
+  font-weight: 500;
+  color: var(--muted);
+}

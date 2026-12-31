@@ -101,6 +101,8 @@ interface BudgetApi {
   // Outlook-style occurrence operations
   editOccurrence(entry: ScheduledEntry, change: OccurrenceException | null): Promise<boolean>
   editFollowing(entry: ScheduledEntry, patch: SeriesPatch): Promise<boolean>
+  /** "This & following" by series id from `originalDate` (for series without occurrences, e.g. spending money). Selected FY. */
+  splitSeries(kind: SeriesKind, itemId: string, originalDate: string, patch: SeriesPatch): Promise<boolean>
   editSeries(entry: ScheduledEntry, patch: SeriesPatch): Promise<boolean>
   deleteFollowing(entry: ScheduledEntry): Promise<boolean>
   deleteWholeSeries(entry: ScheduledEntry): Promise<boolean>
@@ -407,6 +409,8 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
         run(() => updatePlan(e.fy, (p) => setOccurrenceException(p, e.kind, e.itemId, e.originalDate, change, touch()))),
       editFollowing: (e, patch) =>
         run(() => updatePlan(e.fy, (p) => splitSeriesAt(p, e.kind, e.itemId, e.originalDate, patch, newId(), touch()))),
+      splitSeries: (kind, itemId, originalDate, patch) =>
+        run(() => updatePlan(data.fy, (p) => splitSeriesAt(p, kind, itemId, originalDate, patch, newId(), touch()))),
       editSeries: (e, patch) => run(() => updatePlan(e.fy, (p) => updateSeries(p, e.kind, e.itemId, patch, touch()))),
       deleteFollowing: (e) => run(() => updatePlan(e.fy, (p) => endSeriesBefore(p, e.kind, e.itemId, e.originalDate, touch()))),
       deleteWholeSeries: (e) => run(() => updatePlan(e.fy, (p) => deleteSeries(p, e.kind, e.itemId))),

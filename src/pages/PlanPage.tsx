@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { MoneyPlanCard } from '../components/MoneyPlan'
 import { categoryIcon } from '../components/icons'
 import { CategoryBudgetsEditor } from '../components/Budgets'
 import { PlanRollover } from '../components/PlanRollover'
@@ -165,6 +166,7 @@ export function PlanPage() {
           {addButtons}
         </div>
         <PlanRollover />
+        <MoneyPlanCard />
         <div className="month-strip" role="group" aria-label="Month">
           {months.map((m) => (
             <button key={m} className="choice" aria-pressed={m === phoneMonth} onClick={() => setPhoneMonth(m)}>
@@ -174,22 +176,22 @@ export function PlanPage() {
         </div>
         <Card title={monthLabel(phoneMonth, 'long')}>
           <dl className="summary-list">
-            <dt>Net income</dt>
+            <dt>Income</dt>
             <dd className="num pos">{fmt(f.income)}</dd>
-            <dt>Expenses</dt>
+            <dt>Bills</dt>
             <dd className="num">−{fmt(f.expenses)}</dd>
             <dt>
-              <strong>Net balance</strong>
+              <strong>After bills</strong>
             </dt>
             <dd className="num">
               <strong>{fmt(netOf(f))}</strong>
             </dd>
-            <dt>Savings & investments</dt>
+            <dt>Savings</dt>
             <dd className="num">{fmt(f.savings)}</dd>
-            <dt>Spendable</dt>
+            <dt>Spending money</dt>
             <dd className="num">{fmt(f.spending)}</dd>
             <dt>
-              <strong>Remaining</strong>
+              <strong>Not yet planned</strong>
             </dt>
             <dd className={`num ${remainingOf(f) < 0 ? 'neg' : ''}`}>
               <strong>{fmt(remainingOf(f))}</strong>
@@ -238,7 +240,7 @@ export function PlanPage() {
             ))
           )}
         </Card>
-        <Card title="Savings & spending">
+        <Card title="Savings & spending money">
           {allocations.length === 0 ? (
             <EmptyState title={narrowed ? 'No savings in this view' : 'No allocations yet'} />
           ) : (
@@ -270,29 +272,30 @@ export function PlanPage() {
         {addButtons}
       </div>
       <PlanRollover />
+      <MoneyPlanCard />
 
       <Card title="Budget summary" actions={<span className="muted small">Highlighted = extra pay / payment that month</span>}>
         <div className="table-wrap">
           <table className="table">
             <GridHead months={months} first="" />
             <tbody>
-              <GridRow label="Net income" values={figures.map((f) => f.income)} />
-              <GridRow label="Total expenses" values={figures.map((f) => f.expenses)} />
-              <GridRow label={<strong>Net balance</strong>} values={figures.map(netOf)} className="total-row" />
-              <GridRow label="Savings & investments" values={figures.map((f) => f.savings)} />
-              <GridRow label="Spendable" values={figures.map((f) => f.spending)} />
+              <GridRow label="Income" values={figures.map((f) => f.income)} />
+              <GridRow label="Bills" values={figures.map((f) => f.expenses)} />
+              <GridRow label={<strong>After bills</strong>} values={figures.map(netOf)} className="total-row" />
+              <GridRow label="Savings" values={figures.map((f) => f.savings)} />
+              <GridRow label="Spending money" values={figures.map((f) => f.spending)} />
               <tr className="total-row">
-                <td className="sticky-col">Remaining</td>
+                <td className="sticky-col">Not yet planned</td>
                 {figures.map((f, i) => (
                   <td key={i} className={`num ${remainingOf(f) < 0 ? 'neg' : ''}`}>
-                    {remainingOf(f) < 0 ? 'LOSS ' : ''}
+                    {remainingOf(f) < 0 ? 'Over ' : ''}
                     {fmt(remainingOf(f))}
                   </td>
                 ))}
                 <td className="num">{fmt(sum(figures.map(remainingOf)))}</td>
               </tr>
               <tr>
-                <td className="sticky-col muted">Allocated %</td>
+                <td className="sticky-col muted">Planned %</td>
                 {figures.map((f, i) => (
                   <td key={i} className="num muted">
                     {formatPct(allocatedPctOf(f))}
@@ -376,10 +379,10 @@ export function PlanPage() {
 
       <CategoryBudgetsEditor />
 
-      <Card title="Savings & spending allocations">
+      <Card title="Savings & spending money">
         {allocations.length === 0 ? (
           <EmptyState title={narrowed ? 'No savings in this view' : 'No allocations yet'}>
-            {!narrowed && 'Plan monthly amounts into buckets like Emergency fund, Travel or Spendable.'}
+            {!narrowed && 'Plan monthly amounts into goals like Emergency fund or Travel, and each person’s spending money.'}
           </EmptyState>
         ) : (
           <div className="table-wrap">

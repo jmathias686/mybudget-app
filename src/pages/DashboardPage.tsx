@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { DonutChart, ProjectedVsActualChart, SavingsTrajectoryChart, WhoPaysChart, type Slice } from '../components/charts'
 import { AccountsWidget, SavingsWidget } from '../components/AccountsWidget'
-import { BudgetsWidget, SafeToSpendStat } from '../components/Budgets'
+import { BudgetsWidget, SpendingMoneyStat } from '../components/Budgets'
 import { DataHealthNotice } from '../components/DataHealth'
 import { ForecastWarnings } from '../components/Forecast'
 import { LoanRepaymentCheck } from '../components/LoanRepaymentCheck'
@@ -77,7 +77,7 @@ export function DashboardPage() {
       const bucket = household.buckets.find((x) => x.id === id)
       return { name: bucket?.name ?? 'Bucket', value, colour: bucket?.colour ?? '#94a3b8' }
     }),
-    { name: 'Unallocated', value: Math.max(0, netOf(fyPlan) - fyPlan.savings - fyPlan.spending), colour: '#cbd5e1' },
+    { name: 'Not yet planned', value: Math.max(0, netOf(fyPlan) - fyPlan.savings - fyPlan.spending), colour: '#cbd5e1' },
   ]
 
   const horizon = addDays(today, 14)
@@ -109,7 +109,7 @@ export function DashboardPage() {
       <DataHealthNotice />
       <ForecastWarnings />
       <div className="grid grid-kpi">
-        <SafeToSpendStat />
+        <SpendingMoneyStat />
         <Stat label="Income" value={<Money cents={a.income} />} sub={<>Plan {formatMoney(p.income, { cents: false })}</>} />
         <Stat
           label="Spent"
