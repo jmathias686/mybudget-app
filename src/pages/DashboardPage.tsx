@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { DonutChart, ProjectedVsActualChart, SavingsTrajectoryChart, WhoPaysChart, type Slice } from '../components/charts'
 import { AccountsWidget, SavingsWidget } from '../components/AccountsWidget'
@@ -26,6 +26,9 @@ import {
 import type { ScheduledEntry } from '../domain/scheduled'
 import { scopedAmount } from '../domain/splits'
 import { useBudget } from '../state/budget'
+import { loadPrefs, savePrefs, type DashboardLayout } from '../state/prefs'
+import { DashboardCustomise } from '../components/DashboardCustomise'
+import { DEFAULT_ORDER, normaliseOrder, WIDE, WIDGET_TITLES, type WidgetId } from '../components/dashboardWidgets'
 
 function variance(actual: number, plan: number) {
   if (plan === 0) return null
@@ -49,6 +52,8 @@ export function DashboardPage() {
   const [period, setPeriod] = useState<'month' | 'ytd'>('month')
   const [breakdown, setBreakdown] = useState<'group' | 'category'>('group')
   const navigate = useNavigate()
+  const [customising, setCustomising] = useState(false)
+  const [layout, setLayout] = useState<DashboardLayout>(() => loadPrefs().dashboard ?? { order: [...DEFAULT_ORDER], hidden: [] })
   // Drill-down: open Transactions for the month shown (or the whole year) with recurring items included.
   const drillTo = (extra: Record<string, string>, whole = false) =>
     `/transactions?${new URLSearchParams({ ...(whole ? { month: 'all' } : { month }), recurring: '1', ...extra })}`
@@ -94,17 +99,109 @@ export function DashboardPage() {
   const a = row.actual
   const p = row.plan
 
+  const widgets: Record<WidgetId, ReactNode> = {
+    accounts: <AccountsWidget />,
+    savings: <SavingsWidget rows={rows} />,
+    budgets: <BudgetsWidget />,
+    mortgage: <MortgageWidget />,
+    projected: (
+      <Card title="Projected vs actual" actions={<span className="muted small">Bars = actual · tick = plan · faded = upcoming</span>}>
+        <ProjectedVsActualChart rows={rows} currentMonth={lastActualMonth} />
+      </Card>
+    ),
+    spending: (
+      <Card
+        title="Where the money goes"
+        actions={
+          <>
+            <Segmented
+              label="Period"
+              value={period}
+              onChange={setPeriod}
+              options={[
+                { value: 'month', label: monthLabel(month) },
+                { value: 'ytd', label: 'FY to date' },
+              ]}
+            />
+            <Segmented
+              label="Breakdown"
+              value={breakdown}
+              onChange={setBreakdown}
+              options={[
+                { value: 'group', label: 'Groups' },
+                { value: 'category', label: 'Categories' },
+              ]}
+            />
+          </>
+        }
+      >
+        <DonutChart
+          data={spendSlices}
+          label="Spending by category"
+          onSelect={(s) => navigate(drillTo({ type: 'expense', [breakdown === 'group' ? 'group' : 'category']: s.id! }, period === 'ytd'))}
+        />
+      </Card>
+    ),
+    planned: (
+      <Card title="Planned use of income (FY)">
+        <DonutChart data={allocationSlices} label="Planned allocation of income for the financial year" />
+      </Card>
+    ),
+    trajectory: (
+      <Card title="Savings trajectory">
+        <SavingsTrajectoryChart rows={rows} currentMonth={lastActualMonth} />
+      </Card>
+    ),
+    whopays: (
+      <Card title="Who pays" actions={<span className="chip"><span className="dot" style={{ background: JOINT_COLOUR }} />Joint</span>}>
+        <WhoPaysChart rows={rows} people={household.people} currentMonth={lastActualMonth} />
+      </Card>
+    ),
+    upcoming: (
+      <Card title="Next 14 days" actions={<Link to="/recurring">All recurring →</Link>}>
+        {upcoming.length === 0 ? (
+          <EmptyState title="Nothing scheduled" />
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <tbody>
+                {upcoming.map(({ e, amount }) => (
+                  <tr key={e.key} className="clickable" onClick={() => setOccurrence(e)}>
+                    <td className="muted" style={{ width: 120 }}>
+                      {formatDate(e.date)}
+                    </td>
+                    <td>🔁 {e.tx.description}</td>
+                    <td className={`num ${e.tx.type === 'income' ? 'pos' : ''}`}>
+                      {e.tx.type === 'income' ? '+' : '−'}
+                      {formatMoney(amount)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+    ),
+  }
+  const order = normaliseOrder(layout.order)
+
   return (
     <>
       <div className="page-header">
         <h1>Dashboard</h1>
-        <select className="input" style={{ width: 'auto' }} aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)}>
+        <div className="row">
+          <button className="btn btn-sm" onClick={() => setCustomising((v) => !v)}>
+            ⚙ Customise
+          </button>
+          <select className="input" style={{ width: 'auto' }} aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)}>
           {months.map((m) => (
             <option key={m} value={m}>
               {monthLabel(m, 'long')}
             </option>
           ))}
         </select>
+        </div>
       </div>
 
       <PlanRollover />
@@ -157,91 +254,26 @@ export function DashboardPage() {
         )}
       </div>
 
+      {customising && (
+        <DashboardCustomise
+          layout={layout}
+          titles={WIDGET_TITLES}
+          onChange={(l) => {
+            setLayout(l)
+            savePrefs({ dashboard: l })
+          }}
+          onClose={() => setCustomising(false)}
+        />
+      )}
       <div className="grid grid-2">
-        <AccountsWidget />
-        <SavingsWidget rows={rows} />
+        {order
+          .filter((id) => !layout.hidden.includes(id))
+          .map((id) => (
+            <div key={id} className={WIDE.has(id) ? 'dash-wide' : 'dash-half'}>
+              {widgets[id]}
+            </div>
+          ))}
       </div>
-      <div className="grid grid-2">
-        <BudgetsWidget />
-        <MortgageWidget />
-      </div>
-
-      <Card title="Projected vs actual" actions={<span className="muted small">Bars = actual · tick = plan · faded = upcoming</span>}>
-        <ProjectedVsActualChart rows={rows} currentMonth={lastActualMonth} />
-      </Card>
-
-      <div className="grid grid-2">
-        <Card
-          title="Where the money goes"
-          actions={
-            <>
-              <Segmented
-                label="Period"
-                value={period}
-                onChange={setPeriod}
-                options={[
-                  { value: 'month', label: monthLabel(month) },
-                  { value: 'ytd', label: 'FY to date' },
-                ]}
-              />
-              <Segmented
-                label="Breakdown"
-                value={breakdown}
-                onChange={setBreakdown}
-                options={[
-                  { value: 'group', label: 'Groups' },
-                  { value: 'category', label: 'Categories' },
-                ]}
-              />
-            </>
-          }
-        >
-          <DonutChart
-            data={spendSlices}
-            label="Spending by category"
-            onSelect={(s) =>
-              navigate(drillTo({ type: 'expense', [breakdown === 'group' ? 'group' : 'category']: s.id! }, period === 'ytd'))
-            }
-          />
-        </Card>
-        <Card title="Planned use of income (FY)">
-          <DonutChart data={allocationSlices} label="Planned allocation of income for the financial year" />
-        </Card>
-      </div>
-
-      <div className="grid grid-2">
-        <Card title="Savings trajectory">
-          <SavingsTrajectoryChart rows={rows} currentMonth={lastActualMonth} />
-        </Card>
-        <Card title="Who pays" actions={<span className="chip"><span className="dot" style={{ background: JOINT_COLOUR }} />Joint</span>}>
-          <WhoPaysChart rows={rows} people={household.people} currentMonth={lastActualMonth} />
-        </Card>
-      </div>
-
-      <Card title="Next 14 days" actions={<Link to="/recurring">All recurring →</Link>}>
-        {upcoming.length === 0 ? (
-          <EmptyState title="Nothing scheduled" />
-        ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <tbody>
-                {upcoming.map(({ e, amount }) => (
-                  <tr key={e.key} className="clickable" onClick={() => setOccurrence(e)}>
-                    <td className="muted" style={{ width: 120 }}>
-                      {formatDate(e.date)}
-                    </td>
-                    <td>🔁 {e.tx.description}</td>
-                    <td className={`num ${e.tx.type === 'income' ? 'pos' : ''}`}>
-                      {e.tx.type === 'income' ? '+' : '−'}
-                      {formatMoney(amount)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
       {occurrence && <OccurrenceDialog entry={occurrence} onClose={() => setOccurrence(null)} />}
     </>
   )

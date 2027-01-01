@@ -1278,3 +1278,18 @@ table.table {
   align-items: center;
   gap: 6px;
 }
+.dash-wide {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.dash-half {
+  min-width: 0;
+}
+.dash-custom-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--border);
+}

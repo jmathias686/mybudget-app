@@ -2,6 +2,12 @@ import type { Filters } from '../domain/filters'
 import type { Scope } from '../domain/splits'
 
 /** Non-sensitive UI preferences only – never financial data or secrets. */
+/** Dashboard widgets: display order and the ones switched off (per device). */
+export interface DashboardLayout {
+  order: string[]
+  hidden: string[]
+}
+
 interface Prefs {
   lastUsername?: string
   scope?: Scope
@@ -10,6 +16,7 @@ interface Prefs {
   /** Transactions page: include recurring occurrences (default: one-off entries only). */
   includeRecurring?: boolean
   transactionsView?: 'list' | 'calendar'
+  dashboard?: DashboardLayout
 }
 
 const KEY = 'mybudget:prefs'
