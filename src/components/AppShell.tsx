@@ -6,6 +6,7 @@ import { useBudget } from '../state/budget'
 import { useSession, useUnlocked } from '../state/session'
 import { EntryForm } from './EntryForm'
 import { ActiveFilters, FilterButton } from './Filters'
+import { GlobalSearch } from './GlobalSearch'
 import { Alert } from './ui'
 
 const NAV = [
@@ -104,6 +105,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <option value="joint">{b.splitsOn ? 'Joint only' : 'Shared'}</option>
           </select>
           <FilterButton />
+          <GlobalSearch />
           <span className="spacer" />
           {b.saving && <span className="spinner" aria-label="Saving" />}
           <button className="btn btn-primary" onClick={() => setAdding(true)}>

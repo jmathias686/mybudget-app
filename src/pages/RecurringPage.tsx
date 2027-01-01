@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useLocation, useSearchParams } from 'react-router'
 import { EntryForm } from '../components/EntryForm'
 import { FilterButton } from '../components/Filters'
 import { bucketIcon, categoryIcon } from '../components/icons'
@@ -84,7 +84,13 @@ function NeedsConfirming({ summaries }: { summaries: SeriesSummary[] }) {
   )
 }
 
+/** Re-reads the address (search / drill-down links) when it changes while already on this page. */
 export function RecurringPage() {
+  const { search } = useLocation()
+  return <RecurringPageInner key={search} />
+}
+
+function RecurringPageInner() {
   const b = useBudget()
   const { household, plans, fy, today, scope, ctx, filters } = b
   const [type, setType] = useState<TypeFilter>('all')

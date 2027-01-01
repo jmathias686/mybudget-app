@@ -29,15 +29,22 @@
 - [x] Transactions calendar view (month grid with one-off and recurring entries)
 - [x] Loan repayments counted from FY start (or a chosen date) with a one-click fix for loans set up mid-year
 - [x] Global filters (person, accounts & cards, categories, goals) across tabs, remembered per device
+- [x] Mortgage repayments: explicit `loanId` link, double-up detection & fix with preview, repayments card on the Mortgage tab
+- [x] Atomic multi-file saves (single commit); forward-compatible schemas; derived data computed once per change
+- [x] Data health page (double-counted items, leftover edits, missing links) with one-tap fixes
+- [x] Money plan (income → bills → savings → spending money per person + shared → not yet planned) and consistent terminology
+- [x] Edit category, account and owner per occurrence; plan ticks aligned with bars in projected vs actual
+- [x] Drill-down from charts/KPIs/budgets to filtered Transactions; customisable dashboard; bulk edit; global search
+- [x] Previews before carry-over, merge categories and repayment fixes
 - [ ] Mortgage: rate history, fixed/variable splits, redraw
-- [ ] PWA: installable on phone home screen, offline read-only cache (encrypted)
+- [x] PWA: installable on phone home screen, offline read-only from the encrypted copy
 
 ## Phase 2 – Insights
 - [ ] Month drill-down page (plan vs actual per category with variance)
 - [ ] Per-account cash-flow view (replaces the per-bank SUMIF rows of the spreadsheet)
 - [ ] Goal projections (completion date from contribution rate)
 - [ ] Budget alerts (category over plan by > X%)
-- [ ] Balance snapshots / cached ledgers so login doesn't fetch every historical month as history grows
+- [x] Fast sync: one tree listing + encrypted local copy, only changed files downloaded
 
 ## Phase 3 – Import & tools
 - [ ] Bank CSV import with category rules (match description → category/ownership)

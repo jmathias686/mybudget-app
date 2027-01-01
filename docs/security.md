@@ -101,6 +101,12 @@ The plaintext inside is the JSON document validated by Zod after decryption.
   * Resume is refused if the key slot was removed or the data key rotated. **Lock** deletes the stored key immediately.
   * Residual risk: someone with access to the unlocked browser profile (or an XSS bug) can *use* the key until expiry, though not export it.
 * Nothing sensitive is written to `localStorage`/`sessionStorage` (only non-secret UI preferences and the last username).
+* **Offline copy**: the app keeps the *encrypted* data files (and the public keyring) in a separate IndexedDB database
+  (`mybudget-files`) so reloads are fast and a signed-in device can open offline. It holds ciphertext identical to what is public on
+  the `data` branch – no keys, passwords, tokens or decrypted data – so it adds no exposure beyond the public repo. It is kept
+  across Lock (it is just a cache); clear site data to remove it. Opening offline still needs the session key (or a password login
+  once the keyring is cached), and decryption happens only in memory.
+* The service worker only serves same-origin app files; it never sees or stores GitHub API traffic (CSP `connect-src` is unchanged).
 
 ### Password change / members
 

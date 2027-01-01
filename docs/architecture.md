@@ -87,10 +87,25 @@ sequenceDiagram
 
 1. **Login** – unauthenticated `GET /repos/{owner}/{repo}/contents/keyring.json?ref=data` (public; 60 req/h/IP limit is fine for logins).
 2. Argon2id(password) → key-encryption key → unwrap **DEK** → decrypt **GitHub token** (stored inside the keyring, encrypted with the DEK).
-3. All further requests use the token (5,000 req/h). The app loads `household`, the selected FY `plan`, and the 12 `ledger/YYYY-MM` files of that FY.
-4. **Writes** are per file via `PUT /contents/{path}` with the file's last known blob `sha` (optimistic concurrency).
+3. All further requests use the token (5,000 req/h). **Fast sync**: one request reads the branch head and one lists the whole tree
+   (`GET /git/trees/{sha}?recursive=1`: every file path + blob sha). Only files whose sha isn't already in the device's **encrypted
+   local copy** (IndexedDB, ciphertext only – the same bytes that are public on GitHub) are downloaded (`/git/blobs/{sha}`), so a reload
+   usually costs 2 requests however much history there is. Everything (all plans and ledger months) is then served from memory.
+4. **Writes** to one document use `PUT /contents/{path}` with the file's last known blob `sha` (optimistic concurrency).
    On `409/422` (someone else changed the file) the app re-reads the latest version, **re-applies the same mutation**
    (e.g. "upsert transaction X") and retries (max 3). Splitting the ledger by month keeps conflicts rare for a two-person household.
+5. **Atomic multi-file saves** (`backend.updateMany`): changes that touch several documents – saving a loan with its repayments,
+   fixing repayments, merging categories, bulk-editing transactions – are written as ONE Git commit (blobs → tree on the current head →
+   commit → fast-forward the branch ref, never forced). If the branch moved meanwhile the changes are re-applied on the latest
+   documents and retried, so either every file changes or none does.
+6. **Offline / installable app**: the build emits `sw.js` (every built file listed and versioned by content). It handles same-origin
+   GETs only (pages network-first, assets from the saved copy); GitHub API calls are never intercepted. Offline, a signed-in device
+   opens from the saved app + the saved encrypted files + the cached public keyring, read-only (saving is refused with a banner).
+   `manifest.webmanifest` + icons make it installable on phones/desktops.
+7. **Derived data** (account & goal balances, scheduled occurrences, filters, repayment and data-health checks) is computed once per
+   data/date/person/filter change in the budget provider and shared by all widgets and pages.
+8. **Forward compatibility**: every stored object schema keeps fields it doesn't know (`z.looseObject`), so an older cached copy of the
+   app re-saving a document can't drop fields added by a newer version.
 
 ## Why not …?
 

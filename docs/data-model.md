@@ -126,6 +126,10 @@ interface Loan {
 }
 ```
 
+* Repayment series carry an explicit **`RecurringItem.loanId`** (optional). Loans saved by older versions are still recognised through
+  `repaymentSeriesId` + the `copiedFrom` chain, and series an older version left behind (named “<loan> repayment”, or the loan's amount,
+  frequency and category) are *adopted* when the repayments are next normalised – that is how a double-count is found and removed.
+* `normaliseRepayments` keeps a loan's parts non-overlapping and on the loan's repayment cycle; running it twice changes nothing.
 * Repayments are a `recurring` series (category *Mortgage*) linked by `repaymentSeriesId`; schedule changes add a linked series
   from the next repayment date (`copiedFrom` = chain root). Saving a loan fills any gap so the chain covers the period from
   max(FY start, `countRepaymentsFrom`): a linked series built from the loan (repayment amount, frequency, payer, account) runs from
@@ -183,7 +187,8 @@ interface Loan {
 ```
 
 Default category groups (seeded from the spreadsheet): **Housing**, **Travel**, **Lifestyle**, **Utilities & Debt**, **Other**, **Income**.
-Default buckets: Emergency fund, Home & property, Travel, Investments (savings/investment) and Spendable (spending, per person).
+Default buckets: Emergency fund, Home & property, Travel, Investments (savings/investment) and Spending money (spending, per person; an optional shared
+“Shared spending” pot is added from Plan → Money plan). The UI terms are **Income → Bills → Savings → Spending money → Not yet planned**.
 
 ### `PlanDoc` (one per financial year)
 
@@ -288,7 +293,8 @@ Incomes, regular expenses and savings transfers in a plan are **series**. Every 
 One-off (ad-hoc) spending, income and savings are ordinary `Transaction`s in the monthly ledger.
 **Actuals = ledger transactions + non-skipped series occurrences up to today.** Series generate occurrences only within their
 plan's financial year; a new FY starts with "Start FY28 from FY27", which copies the series (without exceptions).
-Spending buckets ("Spendable") are budgets, not transfers, so they don't create assumed actuals.
+Spending buckets ("Spending money") are budgets, not transfers, so they don't create assumed actuals. Spending money left this month = transfers into
+the person's (or shared) spending pot minus their personal (or joint) one-off expenses that month.
 
 ## Derived values (never stored)
 

@@ -57,7 +57,7 @@ Desktop (≥ 900px)                                   Mobile (< 900px)
   don't apply. Applied on Dashboard, Transactions (list & calendar), Recurring, Plan, Insights (account, category, goal),
   Accounts (account → which accounts, totals, forecast and transfers are shown) and Goals (account → held in, goal).
   Not applied: Mortgage, Shared (who-owes-whom must use everything), Settings, account balances, goal balances and net worth.
-* *Safe to spend* is hidden while a category/goal filter is on (income isn't in the filter, so the figure would be meaningless).
+* *Spending money left* is hidden while a category/goal filter is on (income isn't in the filter, so the figure would be meaningless).
 
 ## Screens
 
@@ -133,8 +133,23 @@ incomes, regular expenses and savings with the month's amount (tap to edit the s
 
 ### Budgets, safe to spend & forecast
 * Plan → **Category budgets** (monthly limits, with the last-3-month average as a guide); Dashboard **Budgets** widget with alerts.
-* Dashboard **Safe to spend** KPI; low-balance banner from the forecast.
+* Dashboard **Spending money left** KPI (falls back to “Left to spend this month” when no spending money is planned); low-balance banner from the forecast.
 * Accounts → **Cash-flow forecast** (3/6/12 months, total cash + any account, lowest point per account).
+
+### Money plan (Plan tab)
+* Top of the Plan tab: income split into **Bills → Savings → Spending money → Not yet planned** (average month or this month), with a bar,
+  per-goal and per-person/shared amounts you can edit inline (a change applies from the next transfer, history kept), “+ Shared spending money”,
+  drill-down links (›) to the matching transactions, and a “What do these mean?” explainer. Over-planned months show in red.
+* Dashboard **Spending money left** (each person + shared, per-day estimate), Accounts **Spending money** card, Recurring KPIs use the same terms.
+
+### Data health, search, bulk edit, offline
+* **Settings → Data health** (and a Dashboard notice): double-counted items, leftover edits on removed dates, links to deleted accounts/categories/goals
+  – each with *Open* and a one-tap fix that shows what it changes. Loan double-ups use the repayment banner with a preview (Dashboard, Recurring, Mortgage).
+* **Search** (🔍 or `/`): transactions, regular items, goals, accounts, categories, loans across every financial year.
+* **Bulk edit**: Transactions → ☑ Select → pick one-off entries → change category / account / whose cost / who paid, or delete (preview of how many change; one save).
+* **Drill-down**: donut slices, Income/Spent/Saved KPIs, budget rows, Insights rows and Money plan lines open Transactions with a temporary chip (saved filters untouched).
+* **Customise** the Dashboard: show/hide/reorder widgets (per device).
+* **Installable & offline**: add to home screen; offline shows a banner and opens read-only from the encrypted copy on the device.
 
 ### Goals
 * Create/edit/archive goals: type (savings / investment / spending budget), owner, **held in account** (e.g. offset), target, date, colour.

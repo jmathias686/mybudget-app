@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { EntryForm } from '../components/EntryForm'
 import { BulkBar } from '../components/BulkBar'
 import { FilterButton } from '../components/Filters'
@@ -17,7 +17,13 @@ import { loadPrefs, savePrefs } from '../state/prefs'
 
 type Row = { t: Transaction; entry?: ScheduledEntry; visible: number }
 
+/** Re-reads the address (search / drill-down links) when it changes while already on this page. */
 export function TransactionsPage() {
+  const { search } = useLocation()
+  return <TransactionsPageInner key={search} />
+}
+
+function TransactionsPageInner() {
   const b = useBudget()
   const { household, months, scope, ctx, today } = b
   // Drill-down from charts / KPIs / search: temporary filters in the URL (the saved filters aren't touched).
