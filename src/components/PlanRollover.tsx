@@ -1,5 +1,7 @@
 import { fyLabel } from '../domain/dates'
-import { SERIES_LABEL, seriesName } from '../domain/scheduled'
+import { formatMoney } from '../domain/money'
+import { FREQUENCY_LABELS } from '../domain/recurrence'
+import { SERIES_LABEL, seriesAmount, seriesName } from '../domain/scheduled'
 import { useBudget } from '../state/budget'
 import { Alert, Card, EmptyState } from './ui'
 
@@ -33,6 +35,17 @@ export function PlanRollover() {
           {ongoing.length === 1 ? 'it isn’t' : 'they aren’t'} being counted: {names.join(', ')}
           {ongoing.length > 4 ? '…' : ''} ({[...new Set(ongoing.map((o) => SERIES_LABEL[o.kind].toLowerCase()))].join(', ')}).
         </span>
+        <details className="small">
+          <summary>See everything that will come across</summary>
+          <ul className="fix-preview">
+            {ongoing.map(({ kind, item }) => (
+              <li key={`${kind}:${item.id}`}>
+                {seriesName(kind, item, household)} · {SERIES_LABEL[kind].toLowerCase()} · {formatMoney(seriesAmount(kind, item))}{' '}
+                {FREQUENCY_LABELS[item.schedule.frequency].toLowerCase()}
+              </li>
+            ))}
+          </ul>
+        </details>
         <div>
           <button className="btn btn-primary btn-sm" disabled={b.saving} onClick={() => b.carryOverPrevious()}>
             Bring {ongoing.length === 1 ? 'it' : 'them'} into {fyLabel(b.fy)}

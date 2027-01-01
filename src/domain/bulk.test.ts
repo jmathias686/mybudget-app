@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyBulkPatch, byMonth, countChanged } from './bulk'
+import { applyBulkPatch, byMonth, countChanged, mergeImpact } from './bulk'
 import { createHousehold } from './defaults'
 import { stamp } from './records'
 import type { Transaction } from './schema'
@@ -23,5 +23,11 @@ describe('bulk edit', () => {
     const list = [tx('a', {}), tx('b', { categoryId: 'cat-eating-out' }), tx('c', { date: '2027-01-02' })]
     expect(countChanged(list, { categoryId: 'cat-eating-out' }, categories)).toBe(2)
     expect([...byMonth(list).keys()]).toEqual(['2026-12', '2027-01'])
+  })
+
+  it('counts what a category merge would move', () => {
+    const ledgers = { '2026-12': { transactions: [tx('a', {}), tx('b', { categoryId: 'cat-fuel' })] } }
+    const plans = { 2027: { incomes: [], recurring: [{ categoryId: 'cat-groceries' }, { categoryId: 'cat-rent' }] } }
+    expect(mergeImpact(['cat-groceries'], ledgers, plans, [{ categoryId: 'cat-groceries' }])).toEqual({ entries: 1, series: 1, loans: 1 })
   })
 })

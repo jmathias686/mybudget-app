@@ -36,3 +36,19 @@ export function byMonth(ts: Transaction[]): Map<YearMonth, Transaction[]> {
   for (const t of ts) out.set(monthOf(t.date), [...(out.get(monthOf(t.date)) ?? []), t])
   return out
 }
+
+/** What merging categories touches (for the confirmation): one-off entries, regular items and loans. */
+export function mergeImpact(
+  fromIds: string[],
+  ledgers: Record<string, { transactions: Transaction[] } | undefined>,
+  plans: Record<number, { incomes: Array<{ categoryId?: string }>; recurring: Array<{ categoryId?: string }> }>,
+  loans: Array<{ categoryId?: string }>,
+): { entries: number; series: number; loans: number } {
+  const from = new Set(fromIds)
+  const hit = (x: { categoryId?: string }) => !!x.categoryId && from.has(x.categoryId)
+  return {
+    entries: Object.values(ledgers).reduce((s, l) => s + (l?.transactions.filter(hit).length ?? 0), 0),
+    series: Object.values(plans).reduce((s, p) => s + [...p.incomes, ...p.recurring].filter(hit).length, 0),
+    loans: loans.filter(hit).length,
+  }
+}

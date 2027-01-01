@@ -1,3 +1,4 @@
+import { mergeImpact } from '../domain/bulk'
 import { useState } from 'react'
 import { GROUP_COLOURS } from '../domain/defaults'
 import { newId, upsertById } from '../domain/records'
@@ -42,11 +43,12 @@ function CategoryForm({ existing, onClose }: { existing?: Category; onClose: () 
     }
     if (await b.updateHousehold((h) => ({ ...h, categories: upsertById(h.categories, cat) }))) onClose()
   }
+  const [confirmMerge, setConfirmMerge] = useState(false)
+  const target = household.categories.find((c) => c.id === mergeInto)
+  const impact = existing ? mergeImpact([existing.id], b.ledgers, b.plans, household.loans) : null
   const merge = async () => {
-    const target = household.categories.find((c) => c.id === mergeInto)
     if (!existing || !target) return
-    if (confirm(`Move every transaction and regular item from “${existing.name}” to “${target.name}”, and archive “${existing.name}”?`))
-      if (await b.mergeCategories([existing.id], target.id)) onClose()
+    if (await b.mergeCategories([existing.id], target.id)) onClose()
   }
 
   return (
@@ -127,7 +129,7 @@ function CategoryForm({ existing, onClose }: { existing?: Category; onClose: () 
                     </option>
                   ))}
               </select>
-              <button type="button" className="btn btn-danger" disabled={!mergeInto || b.saving} onClick={merge}>
+              <button type="button" className="btn btn-danger" disabled={!mergeInto || b.saving} onClick={() => setConfirmMerge(true)}>
                 Merge
               </button>
             </div>
@@ -135,7 +137,31 @@ function CategoryForm({ existing, onClose }: { existing?: Category; onClose: () 
         </>
       )}
       {(error || b.error) && <Alert>{error ?? b.error}</Alert>}
-    </Modal>
+    {confirmMerge && existing && target && impact && (
+        <Modal
+          title={`Merge “${existing.name}” into “${target.name}”?`}
+          onClose={() => setConfirmMerge(false)}
+          footer={
+            <>
+              <button className="btn" onClick={() => setConfirmMerge(false)}>
+                Cancel
+              </button>
+              <button className="btn btn-danger" disabled={b.saving} onClick={merge}>
+                Merge
+              </button>
+            </>
+          }
+        >
+          <ul className="fix-preview">
+            <li>{impact.entries} one-off entr{impact.entries === 1 ? 'y' : 'ies'} move to “{target.name}”</li>
+            <li>{impact.series} regular item{impact.series === 1 ? '' : 's'} move to “{target.name}”</li>
+            {impact.loans > 0 && <li>{impact.loans} loan{impact.loans === 1 ? '' : 's'} use “{target.name}” for repayments</li>}
+            <li>“{existing.name}” is archived (you can bring it back later)</li>
+          </ul>
+          <span className="small muted">Saved together – either everything moves or nothing does.</span>
+        </Modal>
+      )}
+      </Modal>
   )
 }
 

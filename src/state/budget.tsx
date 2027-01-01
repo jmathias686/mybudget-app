@@ -454,23 +454,35 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
           const from = new Set(fromIds.filter((id) => id !== toId))
           if (from.size === 0) return
           const swap = <T extends { categoryId?: string }>(x: T): T => (x.categoryId && from.has(x.categoryId) ? { ...x, categoryId: toId } : x)
-          for (const [month, ledger] of Object.entries(data.ledgers)) {
-            if (ledger?.transactions.some((t) => t.categoryId && from.has(t.categoryId)))
-              await updateLedger(month, (l) => ({ ...l, transactions: l.transactions.map(swap) }))
-          }
-          for (const p of Object.values(data.plans)) {
-            if ([...p.incomes, ...p.recurring].some((x) => x.categoryId && from.has(x.categoryId)))
-              await updatePlan(p.fy, (cur) => ({ ...cur, incomes: cur.incomes.map(swap), recurring: cur.recurring.map(swap) }))
-          }
-          const next = await backend.update(docPath.household, householdDocSchema, (cur) => {
+          const ledgerOps = Object.entries(data.ledgers)
+            .filter(([, l]) => l?.transactions.some((t) => t.categoryId && from.has(t.categoryId)))
+            .map(([month]) => op(docPath.ledger(month), ledgerDocSchema, (l) => (l ? { ...l, transactions: l.transactions.map(swap) } : emptyLedger(month))))
+          const planOps = Object.values(data.plans)
+            .filter((p) => [...p.incomes, ...p.recurring].some((x) => x.categoryId && from.has(x.categoryId)))
+            .map((p) =>
+              op(docPath.plan(p.fy), planDocSchema, (cur) => {
+                const c = cur ?? p
+                return { ...c, incomes: c.incomes.map(swap), recurring: c.recurring.map(swap) }
+              }),
+            )
+          const householdOp = op(docPath.household, householdDocSchema, (cur) => {
             if (!cur) throw new Error('Household data not found')
-            return {
-              ...cur,
-              categories: cur.categories.map((c) => (from.has(c.id) ? { ...c, archived: true } : c)),
-              loans: cur.loans.map(swap),
-            }
+            return { ...cur, categories: cur.categories.map((c) => (from.has(c.id) ? { ...c, archived: true } : c)), loans: cur.loans.map(swap) }
           })
-          setData((d) => (d ? { ...d, household: next } : d))
+          // One commit: every entry, regular item and loan moves together or nothing does.
+          const results = await backend.updateMany([...ledgerOps, ...planOps, householdOp] as const, 'Merge categories')
+          const docs = results as unknown[]
+          setData((d) => {
+            if (!d) return d
+            const ledgers = { ...d.ledgers }
+            ledgerOps.forEach((o, i) => (ledgers[o.path.replace('ledger/', '')] = docs[i] as LedgerDoc))
+            const plans = { ...d.plans }
+            planOps.forEach((_, i) => {
+              const doc = docs[ledgerOps.length + i] as PlanDoc
+              plans[doc.fy] = doc
+            })
+            return { ...d, ledgers, plans, household: docs[docs.length - 1] as HouseholdDoc }
+          })
         }),
 
       saveLoan: (input, adoptIds = []) =>
