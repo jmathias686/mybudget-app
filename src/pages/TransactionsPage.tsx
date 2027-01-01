@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { EntryForm } from '../components/EntryForm'
+import { BulkBar } from '../components/BulkBar'
 import { FilterButton } from '../components/Filters'
 import { bucketIcon, categoryIcon } from '../components/icons'
 import { MonthCalendar, type CalendarItem } from '../components/MonthCalendar'
@@ -34,6 +35,8 @@ export function TransactionsPage() {
   const [calMonth, setCalMonth] = useState<string>(() => (months.includes(monthOf(today)) ? monthOf(today) : months[0]))
   const [selectedDay, setSelectedDay] = useState<string | null>(() => (months.includes(monthOf(today)) ? today : null))
   const [editing, setEditing] = useState<Transaction | null>(null)
+  const [selecting, setSelecting] = useState(false)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
   const [occurrence, setOccurrence] = useState<ScheduledEntry | null>(null)
 
   const category = (id?: string) => household.categories.find((c) => c.id === id)
@@ -97,10 +100,17 @@ export function TransactionsPage() {
     return (
       <button
         key={t.id}
-        className={`tx-row ${entry?.skipped ? 'is-skipped' : ''} ${isUpcoming ? 'is-upcoming' : ''}`}
+        className={`tx-row ${entry?.skipped ? 'is-skipped' : ''} ${isUpcoming ? 'is-upcoming' : ''} ${selecting ? 'has-check' : ''}`}
         style={{ borderLeftColor: accent }}
-        onClick={() => (entry ? setOccurrence(entry) : setEditing(t))}
+        disabled={selecting && !!entry}
+        onClick={() => {
+          if (!selecting) return entry ? setOccurrence(entry) : setEditing(t)
+          if (!entry) setPicked((p) => new Set(p.has(t.id) ? [...p].filter((x) => x !== t.id) : [...p, t.id]))
+        }}
       >
+        {selecting && (
+          <input type="checkbox" className="tx-check" aria-label={`Select ${t.description}`} checked={picked.has(t.id)} disabled={!!entry} readOnly tabIndex={-1} />
+        )}
         <span className="tx-icon" aria-hidden>
           {icon}
         </span>
@@ -216,7 +226,27 @@ export function TransactionsPage() {
               { value: 'calendar', label: '📅 Calendar' },
             ]}
           />
+          {!isCal && (
+            <button
+              className={`btn btn-sm ${selecting ? 'btn-primary' : ''}`}
+              onClick={() => {
+                setSelecting((v) => !v)
+                setPicked(new Set())
+              }}
+            >
+              ☑ Select
+            </button>
+          )}
         </div>
+        {selecting && !isCal && (
+          <BulkBar
+            selected={rows.filter((r) => !r.entry && picked.has(r.t.id)).map((r) => r.t)}
+            onDone={() => {
+              setSelecting(false)
+              setPicked(new Set())
+            }}
+          />
+        )}
         <div className="filter-grid">
           {!isCal && (
           <select className="input" aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)}>

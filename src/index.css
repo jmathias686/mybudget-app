@@ -1293,3 +1293,25 @@ table.table {
   padding: 2px 0;
   border-bottom: 1px solid var(--border);
 }
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--primary);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+}
+.tx-check {
+  margin-right: 2px;
+}
+.tx-row:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.tx-row.has-check {
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+}

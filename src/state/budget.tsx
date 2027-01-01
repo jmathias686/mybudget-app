@@ -4,6 +4,7 @@ import { normaliseRepayments, repaymentCandidates, repaymentIssues, type Repayme
 import { shouldRecord, takeSnapshot, withSnapshot } from '../domain/networth'
 import { accountMoney, goalBalance, summariseAccounts, type AccountsSummary } from '../domain/accounts'
 import { createPlan } from '../domain/defaults'
+import { applyBulkPatch, byMonth, type BulkAction } from '../domain/bulk'
 import { checkHealth, type HealthFix, type HealthIssue } from '../domain/health'
 import { accountVisible, cleanFilters, filterPlan, goalVisible, isFiltering, matchesTransaction, type Filters } from '../domain/filters'
 import { buildSplitContext } from '../domain/projections'
@@ -94,6 +95,8 @@ interface BudgetApi {
   clearError(): void
   saveTransaction(tx: Draft<Transaction>, previous?: Transaction): Promise<boolean>
   deleteTransaction(tx: Transaction): Promise<boolean>
+  /** Edits or deletes several one-off entries in ONE save (every affected month together, or nothing). */
+  bulkUpdate(entries: Transaction[], action: BulkAction): Promise<boolean>
   saveSettlement(s: Draft<Settlement>): Promise<boolean>
   /** Creates/updates a series in the plan of `fy` (default: selected FY). */
   savePlanItem<K extends PlanKey>(key: K, item: Draft<PlanItem<K>>, fy?: number): Promise<boolean>
@@ -386,6 +389,28 @@ export function BudgetProvider({ children }: { children: ReactNode }) {
           }
         }),
 
+      bulkUpdate: (entries, action) =>
+        run(async () => {
+          const groups = byMonth(entries)
+          const ops = [...groups].map(([month, list]) => {
+            const ids = new Set(list.map((t) => t.id))
+            return op(docPath.ledger(month), ledgerDocSchema, (cur) => {
+              const l = cur ?? emptyLedger(month)
+              return {
+                ...l,
+                transactions:
+                  action.type === 'delete'
+                    ? l.transactions.filter((t) => !ids.has(t.id))
+                    : l.transactions.map((t) =>
+                        ids.has(t.id) ? stamp<Transaction>(applyBulkPatch(t, action.patch, household.categories), actor) : t,
+                      ),
+              }
+            })
+          })
+          if (ops.length === 0) return
+          const docs = await backend.updateMany(ops, `Bulk ${action.type} of ${entries.length} entries`)
+          setData((d) => (d ? { ...d, ledgers: { ...d.ledgers, ...Object.fromEntries([...groups.keys()].map((m, i) => [m, docs[i] as LedgerDoc])) } } : d))
+        }),
       deleteTransaction: (tx) =>
         run(() => updateLedger(monthOf(tx.date), (l) => ({ ...l, transactions: removeById(l.transactions, tx.id) }))),
 
