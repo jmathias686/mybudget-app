@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { Link } from 'react-router'
 import type { PasswordCheck } from '../crypto/passwordPolicy'
 import { JOINT_COLOUR } from '../domain/defaults'
 import { formatMoney } from '../domain/money'
@@ -30,10 +31,18 @@ export function Card({
   )
 }
 
-export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+export function Stat({ label, value, sub, to }: { label: string; value: ReactNode; sub?: ReactNode; /** Drill-down link. */ to?: string }) {
   return (
     <div className="card">
-      <div className="stat-label">{label}</div>
+      <div className="stat-label">
+        {to ? (
+          <Link to={to} className="stat-link" title="See the transactions">
+            {label} ›
+          </Link>
+        ) : (
+          label
+        )}
+      </div>
       <div className="stat-value">{value}</div>
       {sub && <div className="stat-sub">{sub}</div>}
     </div>

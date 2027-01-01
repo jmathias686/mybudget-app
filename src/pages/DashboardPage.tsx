@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { DonutChart, ProjectedVsActualChart, SavingsTrajectoryChart, WhoPaysChart, type Slice } from '../components/charts'
 import { AccountsWidget, SavingsWidget } from '../components/AccountsWidget'
 import { BudgetsWidget, SpendingMoneyStat } from '../components/Budgets'
@@ -48,6 +48,10 @@ export function DashboardPage() {
   const [month, setMonth] = useState(lastActualMonth)
   const [period, setPeriod] = useState<'month' | 'ytd'>('month')
   const [breakdown, setBreakdown] = useState<'group' | 'category'>('group')
+  const navigate = useNavigate()
+  // Drill-down: open Transactions for the month shown (or the whole year) with recurring items included.
+  const drillTo = (extra: Record<string, string>, whole = false) =>
+    `/transactions?${new URLSearchParams({ ...(whole ? { month: 'all' } : { month }), recurring: '1', ...extra })}`
 
   const row = rows.find((r) => r.month === month) ?? rows[0]
   const ytd = rows.filter((r) => r.month <= lastActualMonth)
@@ -61,10 +65,10 @@ export function DashboardPage() {
   const spendFigures: MonthFigures = period === 'month' ? row.actual : ytdActual
   const spendSlices: Slice[] =
     breakdown === 'group'
-      ? Object.entries(spendFigures.expensesByGroup).map(([name, value]) => ({ name, value, colour: GROUP_COLOURS[name] ?? '#94a3b8' }))
+      ? Object.entries(spendFigures.expensesByGroup).map(([name, value]) => ({ id: name, name, value, colour: GROUP_COLOURS[name] ?? '#94a3b8' }))
       : Object.entries(spendFigures.expensesByCategory).map(([id, value]) => {
           const cat = household.categories.find((c) => c.id === id)
-          return { name: cat?.name ?? 'Uncategorised', value, colour: cat?.colour ?? '#94a3b8' }
+          return { id: cat ? id : undefined, name: cat?.name ?? 'Uncategorised', value, colour: cat?.colour ?? '#94a3b8' }
         })
 
   const allocationSlices: Slice[] = [
@@ -110,9 +114,10 @@ export function DashboardPage() {
       <ForecastWarnings />
       <div className="grid grid-kpi">
         <SpendingMoneyStat />
-        <Stat label="Income" value={<Money cents={a.income} />} sub={<>Plan {formatMoney(p.income, { cents: false })}</>} />
+        <Stat label="Income" to={drillTo({ type: 'income' })} value={<Money cents={a.income} />} sub={<>Plan {formatMoney(p.income, { cents: false })}</>} />
         <Stat
           label="Spent"
+          to={drillTo({ type: 'expense' })}
           value={<Money cents={a.expenses} />}
           sub={
             <>
@@ -120,7 +125,7 @@ export function DashboardPage() {
             </>
           }
         />
-        <Stat label="Saved" value={<Money cents={a.savings} />} sub={<>Plan {formatMoney(p.savings, { cents: false })}</>} />
+        <Stat label="Saved" to={drillTo({ type: 'savings' })} value={<Money cents={a.savings} />} sub={<>Plan {formatMoney(p.savings, { cents: false })}</>} />
         <Stat
           label="Savings rate"
           value={formatPct(savingsRateOf(a))}
@@ -191,7 +196,13 @@ export function DashboardPage() {
             </>
           }
         >
-          <DonutChart data={spendSlices} label="Spending by category" />
+          <DonutChart
+            data={spendSlices}
+            label="Spending by category"
+            onSelect={(s) =>
+              navigate(drillTo({ type: 'expense', [breakdown === 'group' ? 'group' : 'category']: s.id! }, period === 'ytd'))
+            }
+          />
         </Card>
         <Card title="Planned use of income (FY)">
           <DonutChart data={allocationSlices} label="Planned allocation of income for the financial year" />

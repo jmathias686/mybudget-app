@@ -46,9 +46,12 @@ export function BudgetsWidget() {
           )}
           {statuses.map((s) => (
             <div key={s.categoryId} className="budget-row">
-              <span className="small">
+              <Link
+                className="small stat-link"
+                to={`/transactions?${new URLSearchParams({ month: monthOf(b.today), recurring: '1', type: 'expense', category: s.categoryId })}`}
+              >
                 {categoryIcon(category(s.categoryId))} {category(s.categoryId)?.name ?? s.categoryId}
-              </span>
+              </Link>
               <span className="num small">
                 <strong className={s.status === 'over' ? 'neg' : ''}>{formatMoney(s.spent, { cents: false })}</strong> /{' '}
                 {formatMoney(s.budget, { cents: false })}

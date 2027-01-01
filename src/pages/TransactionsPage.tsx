@@ -19,11 +19,15 @@ type Row = { t: Transaction; entry?: ScheduledEntry; visible: number }
 export function TransactionsPage() {
   const b = useBudget()
   const { household, months, scope, ctx, today } = b
-  const [params] = useSearchParams()
-  const [month, setMonth] = useState<string>(() => (!params.get('q') && months.includes(monthOf(today)) ? monthOf(today) : 'all'))
-  const [type, setType] = useState<TransactionType | 'all'>('all')
+  // Drill-down from charts / KPIs / search: temporary filters in the URL (the saved filters aren't touched).
+  const [params, setParams] = useSearchParams()
+  const drill = { category: params.get('category') ?? '', group: params.get('group') ?? '', goal: params.get('goal') ?? '', owner: params.get('owner') ?? '' }
+  const [month, setMonth] = useState<string>(
+    () => params.get('month') ?? (!params.get('q') && months.includes(monthOf(today)) ? monthOf(today) : 'all'),
+  )
+  const [type, setType] = useState<TransactionType | 'all'>(() => (params.get('type') as TransactionType | null) ?? 'all')
   const [query, setQuery] = useState(() => params.get('q') ?? '')
-  const [includeRecurring, setIncludeRecurring] = useState(() => loadPrefs().includeRecurring ?? false)
+  const [includeRecurring, setIncludeRecurring] = useState(() => params.get('recurring') === '1' || (loadPrefs().includeRecurring ?? false))
   const [showUpcoming, setShowUpcoming] = useState(false)
   const [showSkipped, setShowSkipped] = useState(false)
   const [view, setView] = useState<'list' | 'calendar'>(() => loadPrefs().transactionsView ?? 'list')
@@ -38,6 +42,20 @@ export function TransactionsPage() {
   const account = (id?: string) => household.accounts.find((a) => a.id === id)
   const destination = (t: Transaction) => t.toAccountId ?? (t.bucketId ? bucket(t.bucketId)?.accountId : undefined)
   const q = query.trim().toLowerCase()
+  const ownerKey = (t: Transaction) => (t.ownership.type === 'joint' ? 'shared' : t.ownership.personId)
+  const inDrill = (t: Transaction) =>
+    (!drill.category || t.categoryId === drill.category) &&
+    (!drill.group || category(t.categoryId)?.group === drill.group) &&
+    (!drill.goal || t.bucketId === drill.goal) &&
+    (!drill.owner || ownerKey(t) === drill.owner)
+  const drillLabel = [
+    drill.category && (category(drill.category)?.name ?? 'Category'),
+    drill.group,
+    drill.goal && (bucket(drill.goal)?.name ?? 'Goal'),
+    drill.owner && (drill.owner === 'shared' ? 'Shared' : (person(drill.owner)?.name ?? 'Person')),
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   const isCal = view === 'calendar'
   const candidates: Array<Omit<Row, 'visible'>> = [
@@ -52,6 +70,7 @@ export function TransactionsPage() {
   const rows: Row[] = candidates
     .filter(({ t }) => shownMonth === 'all' || monthOf(t.date) === shownMonth)
     .filter(({ t }) => type === 'all' || t.type === type)
+    .filter(({ t }) => inDrill(t))
     .filter(({ t }) => !q || `${t.description} ${t.notes ?? ''} ${category(t.categoryId)?.name ?? ''}`.toLowerCase().includes(q))
     .map((r) => ({ ...r, visible: r.t.type === 'transfer' ? r.t.amount : scopedAmount(r.t.amount, r.t.ownership, scope, ctx) }))
     .filter((r) => r.visible !== 0)
@@ -168,6 +187,21 @@ export function TransactionsPage() {
         </div>
       </div>
 
+      {drillLabel && (
+        <div className="drill-bar">
+          <span className="chip filter-chip">
+            🔎 {drillLabel}
+            <button type="button" aria-label="Show all transactions"
+              onClick={() => {
+                setParams({})
+                setType('all')
+              }}
+            >
+              ✕
+            </button>
+          </span>
+        </div>
+      )}
       <Card>
         <div className="row" style={{ marginBottom: 10 }}>
           <Segmented

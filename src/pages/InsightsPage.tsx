@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router'
 import { NetWorthChart, SavingsRateChart, SpendingTrendChart } from '../components/charts'
 import { categoryIcon } from '../components/icons'
 import { Card, EmptyState, Money, Progress, Stat } from '../components/ui'
@@ -177,7 +178,12 @@ export function InsightsPage() {
                 {comparison.map((c) => (
                   <tr key={c.categoryId}>
                     <td>
-                      {categoryIcon(category(c.categoryId))} {category(c.categoryId)?.name ?? 'Uncategorised'}
+                      <Link
+                        className="stat-link"
+                        to={`/transactions?${new URLSearchParams({ month, recurring: '1', type: 'expense', category: c.categoryId })}`}
+                      >
+                        {categoryIcon(category(c.categoryId))} {category(c.categoryId)?.name ?? 'Uncategorised'}
+                      </Link>
                     </td>
                     <td className="num">{formatMoney(c.current, { cents: false })}</td>
                     <td className="num muted">{formatMoney(c.previous, { cents: false })}</td>

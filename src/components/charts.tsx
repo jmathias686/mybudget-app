@@ -83,10 +83,12 @@ export interface Slice {
   name: string
   value: number
   colour: string
+  /** For drill-down (category id or group name). */
+  id?: string
 }
 
 /** Donut with a legend listing amount and share. */
-export function DonutChart({ data, label }: { data: Slice[]; label: string }) {
+export function DonutChart({ data, label, onSelect }: { data: Slice[]; label: string; onSelect?: (slice: Slice) => void }) {
   const slices = data.filter((d) => d.value > 0).sort((a, b) => b.value - a.value)
   const total = slices.reduce((s, d) => s + d.value, 0)
   if (total === 0) return <EmptyState title="Nothing to show yet" />
@@ -97,7 +99,7 @@ export function DonutChart({ data, label }: { data: Slice[]; label: string }) {
           <PieChart>
             <Pie data={slices} dataKey="value" nameKey="name" innerRadius="58%" outerRadius="92%" paddingAngle={1} stroke="none">
               {slices.map((s) => (
-                <Cell key={s.name} fill={s.colour} />
+                <Cell key={s.name} fill={s.colour} cursor={onSelect && s.id ? 'pointer' : undefined} onClick={() => s.id && onSelect?.(s)} />
               ))}
             </Pie>
             <Tooltip {...tooltipStyle} />
@@ -109,7 +111,13 @@ export function DonutChart({ data, label }: { data: Slice[]; label: string }) {
           {slices.map((s) => (
             <li key={s.name}>
               <span className="dot" style={{ background: s.colour }} />
-              <span style={{ flex: 1 }}>{s.name}</span>
+              {onSelect && s.id ? (
+                <button type="button" className="link-button" style={{ flex: 1 }} onClick={() => onSelect(s)} title="See these transactions">
+                  {s.name}
+                </button>
+              ) : (
+                <span style={{ flex: 1 }}>{s.name}</span>
+              )}
               <span className="muted small">{formatPct(s.value / total)}</span>
               <span className="num" style={{ minWidth: 90 }}>
                 {formatMoney(s.value, { cents: false })}

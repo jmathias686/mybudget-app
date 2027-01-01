@@ -52,6 +52,17 @@ function LineRow({ line, label, onAdd }: { line: MoneyLine; label: ReactNode; on
         <span className="row" style={{ gap: 6 }}>
           <span aria-hidden>{bucketIcon(line.bucket)}</span>
           {label}
+          <Link
+            className="small stat-link"
+            title="See these transactions"
+            to={`/transactions?${new URLSearchParams(
+              line.bucket.kind === 'spending'
+                ? { month: 'all', recurring: '1', type: 'expense', owner: line.owner ?? 'shared' }
+                : { month: 'all', recurring: '1', type: 'savings', goal: line.bucket.id },
+            )}`}
+          >
+            ›
+          </Link>
         </span>
         <span className="num">
           <strong>{formatMoney(line.amount, { cents: false })}</strong>
