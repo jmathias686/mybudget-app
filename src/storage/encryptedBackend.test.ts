@@ -7,7 +7,7 @@ import { householdDocSchema, planDocSchema, type HouseholdDoc, type PlanDoc } fr
 import { op } from './backend'
 import { MemoryCipherCache } from './cipherCache'
 import { EncryptedBackend, type FileStore } from './encryptedBackend'
-import { ConflictError, gitBlobSha, type RemoteFile } from './github'
+import { ConflictError, GitHubError, gitBlobSha, type RemoteFile } from './github'
 
 /** In-memory stand-in for the GitHub Contents + Git Data APIs with sha-based optimistic concurrency. */
 class FakeStore implements FileStore {
@@ -139,5 +139,25 @@ describe('EncryptedBackend', () => {
 
   it('knows git blob shas without asking GitHub', async () => {
     expect(await gitBlobSha('hello\n')).toBe('ce013625030ba8dba906f756967f9e9ca394464a')
+  })
+
+  it('opens from the saved copy when offline: reads work, saving is refused', async () => {
+    const store = new FakeStore()
+    const dek = await importAesKey(randomBytes(32))
+    const cache = new MemoryCipherCache()
+    const writer = new EncryptedBackend(store, dek, 'h1', 'dek-1')
+    await writer.update('plans/FY2027', planDocSchema, addIncome('Salary'))
+    await new EncryptedBackend(store, dek, 'h1', 'dek-1', cache).sync()
+
+    const down = (): never => {
+      throw new GitHubError(0, 'Network error')
+    }
+    const offlineStore = Object.assign(Object.create(store), { getHead: down, listTree: down, getFile: down, getBlob: down, putFile: down, commitFiles: down }) as FileStore
+    const offline = new EncryptedBackend(offlineStore, dek, 'h1', 'dek-1', cache)
+    await offline.sync()
+    expect(offline.offline).toBe(true)
+    expect((await offline.read('plans/FY2027', planDocSchema))?.incomes[0].name).toBe('Salary')
+    await expect(offline.update('plans/FY2027', planDocSchema, addIncome('x'))).rejects.toThrow(/offline/i)
+    await expect(new EncryptedBackend(offlineStore, dek, 'h1', 'dek-1').sync()).rejects.toThrow(/Network error/)
   })
 })

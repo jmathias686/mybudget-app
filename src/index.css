@@ -1315,3 +1315,6 @@ table.table {
 .tx-row.has-check {
   grid-template-columns: auto auto minmax(0, 1fr) auto;
 }
+.offline-banner {
+  background: color-mix(in srgb, var(--danger) 14%, var(--surface));
+}

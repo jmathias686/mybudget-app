@@ -63,6 +63,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="main">
+        {session.backend.offline && (
+          <div className="demo-banner offline-banner" role="status">
+            Offline – showing your last synced data. Changes can’t be saved until you’re back online.{' '}
+            <button className="btn btn-sm" onClick={() => window.location.reload()}>
+              Retry
+            </button>
+          </div>
+        )}
         {session.mode === 'demo' && (
           <div className="demo-banner">Demo mode – fictional data, nothing is saved. Lock to exit.</div>
         )}

@@ -5,7 +5,7 @@ import { newId } from '../domain/records'
 import { docPath, householdDocSchema, planDocSchema } from '../domain/schema'
 import { IdbCipherCache } from './cipherCache'
 import { EncryptedBackend } from './encryptedBackend'
-import { ConflictError, GitHubClient, type RepoConfig } from './github'
+import { ConflictError, GitHubClient, GitHubError, type RepoConfig } from './github'
 
 /** Device-wide copy of the encrypted data files (ciphertext only) so reloads download just what changed. */
 const fileCache = new IdbCipherCache()
@@ -22,8 +22,17 @@ Do not edit these files by hand.
 `
 
 export async function fetchKeyring(gh: GitHubClient): Promise<{ keyring: Keyring; sha: string } | null> {
-  const file = await gh.getFile(KEYRING_PATH)
+  let file
+  try {
+    file = await gh.getFile(KEYRING_PATH)
+  } catch (err) {
+    // No connection: use the last copy saved on this device (it's the same public ciphertext) so a signed-in device still opens.
+    const saved = err instanceof GitHubError && err.status === 0 ? await fileCache.get('keyring') : undefined
+    if (!saved) throw err
+    return { keyring: keyringSchema.parse(JSON.parse(saved.text)), sha: saved.sha }
+  }
   if (!file) return null
+  await fileCache.put('keyring', file)
   return { keyring: keyringSchema.parse(JSON.parse(file.text)), sha: file.sha }
 }
 
